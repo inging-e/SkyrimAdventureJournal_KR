@@ -3,12 +3,12 @@
 
 namespace
 {
-    constexpr std::uint32_t kSerializationUniqueID = 0x53414A4CU;
+    constexpr std::uint32_t kSerializationUniqueID = 0x53414A4CU; // SAJL
     constexpr std::uint32_t kSerializationVersion = 1;
-    constexpr std::uint32_t kRecordChronicle = 0x4348524EU;
-    constexpr std::uint32_t kRecordSeenQuests = 0x53515354U;
-    constexpr std::uint32_t kRecordSeenLocations = 0x534C4F43U;
-    constexpr std::uint32_t kRecordLastLocation = 0x4C4C4F43U;
+    constexpr std::uint32_t kRecordChronicle = 0x4348524EU;       // CHRN
+    constexpr std::uint32_t kRecordSeenQuests = 0x53515354U;      // SQST
+    constexpr std::uint32_t kRecordSeenLocations = 0x534C4F43U;   // SLOC
+    constexpr std::uint32_t kRecordLastLocation = 0x4C4C4F43U;    // LLOC
 
     struct SkillEntry
     {
@@ -211,7 +211,7 @@ namespace
         return out;
     }
 
-    std::string GetSourceFileName(const RE::TESForm* form)
+    std::string GetSourceFileName(RE::TESForm* form)
     {
         if (!form) {
             return "Unknown";
@@ -311,7 +311,7 @@ namespace
         return ContainsAny(low, kBadQuestPatterns);
     }
 
-    bool IsBlockedQuestSource(const RE::TESQuest* quest)
+    bool IsBlockedQuestSource(RE::TESQuest* quest)
     {
         std::string src = ToLowerAscii(GetSourceFileName(quest));
         static const std::vector<const char*> kBadSources = {
@@ -322,7 +322,7 @@ namespace
         return ContainsAny(src, kBadSources);
     }
 
-    bool HasDisplayedObjective(const RE::TESQuest* quest)
+    bool HasDisplayedObjective(RE::TESQuest* quest)
     {
         if (!quest) {
             return false;
@@ -344,7 +344,7 @@ namespace
         return false;
     }
 
-    bool IsJournalVisibleActive(const RE::TESQuest* quest)
+    bool IsJournalVisibleActive(RE::TESQuest* quest)
     {
         if (!quest || !quest->IsRunning() || quest->IsCompleted()) {
             return false;
@@ -359,7 +359,7 @@ namespace
         return HasDisplayedObjective(quest);
     }
 
-    bool IsRealCompletedQuest(const RE::TESQuest* quest)
+    bool IsRealCompletedQuest(RE::TESQuest* quest)
     {
         if (!quest || !quest->IsCompleted()) {
             return false;
@@ -377,7 +377,7 @@ namespace
         return true;
     }
 
-    AdventureCategory ClassifyQuest(const RE::TESQuest* quest)
+    AdventureCategory ClassifyQuest(RE::TESQuest* quest)
     {
         using QType = RE::QUEST_DATA::Type;
         switch (quest->GetType()) {
@@ -394,7 +394,7 @@ namespace
         }
     }
 
-    bool IsBlockedFaction(const RE::TESFaction* fac, const std::string& displayName, const std::string& edid)
+    bool IsBlockedFaction(RE::TESFaction* fac, const std::string& displayName, const std::string& edid)
     {
         std::string src = ToLowerAscii(GetSourceFileName(fac));
         static const std::vector<const char*> kBadSources = {
@@ -423,7 +423,7 @@ namespace
         return false;
     }
 
-    std::string ResolveFriendlyFactionName(const RE::TESFaction* fac)
+    std::string ResolveFriendlyFactionName(RE::TESFaction* fac)
     {
         const char* rawName = fac->GetName();
         if (rawName && rawName[0] != '\0') {
@@ -649,7 +649,6 @@ namespace
                 if (IsRealCompletedQuest(quest)) {
                     g_state.sessionStartCompletedQuests.insert(quest->GetFormID());
                     ++preExistingCompleted;
-                    // If this save had no cosave yet, mark pre-existing quests so they don't flood today's chronicle
                     if (!g_state.loadedFromCosave) {
                         g_state.recordedCompletedQuests.insert(quest->GetFormID());
                     }
@@ -1257,7 +1256,7 @@ namespace
         // --------------------------------------------------------
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.0.0\",\n";
+        js << "  \"version\": \"2.0.1\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -1459,7 +1458,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.0.0 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.0.1 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
