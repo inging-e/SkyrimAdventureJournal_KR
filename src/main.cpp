@@ -1,5 +1,6 @@
 #include "PCH.h"
 #include "Paths.h"
+#include "PrismaUI_API.h"
 
 namespace
 {
@@ -148,6 +149,14 @@ namespace
         int current = 0;
     };
 
+    struct SnapshotResult
+    {
+        bool ok = false;
+        std::string playerName;
+        std::string txtContent;
+        std::string jsonContent;
+    };
+
     struct JournalState
     {
         std::mutex mtx;
@@ -175,6 +184,15 @@ namespace
     };
 
     JournalState g_state;
+
+    // Prisma UI & Hotkey state
+    PRISMA_UI_API::IVPrismaUI1* g_prismaUI = nullptr;
+    PrismaView g_journalView = 0;
+    std::atomic<bool> g_prismaDomReady{ false };
+    std::atomic<bool> g_journalOpen{ false };
+    std::atomic<bool> g_pendingOpen{ false };
+    std::mutex g_hotkeyMtx;
+    JournalPaths::HotkeyConfig g_hotkeyCfg{};
 
     // --------------------------------------------------------
     // Utility helpers
@@ -264,6 +282,93 @@ namespace
         return out;
     }
 
+    std::string EscapeJsString(const std::string& input)
+    {
+        std::string out;
+        out.reserve(input.size() + 64);
+        for (unsigned char c : input) {
+            switch (c) {
+            case '\\': out += "\\\\"; break;
+            case '"':  out += "\\\""; break;
+            case '\'': out += "\\'"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            case '<':  out += "\\u003c"; break;
+            case '>':  out += "\\u003e"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8]{};
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(c));
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(c));
+                }
+                break;
+            }
+        }
+        return out;
+    }
+
+    // <Alias=...> / <Global=...> 미치환 태그를 안전하게 한글 표현으로 정리
+    std::string SanitizeObjectiveText(const std::string& input)
+    {
+        if (input.find('<') == std::string::npos) {
+            return input;
+        }
+        std::string out;
+        out.reserve(input.size());
+        std::size_t pos = 0;
+
+        while (pos < input.size()) {
+            std::size_t open = input.find('<', pos);
+            if (open == std::string::npos) {
+                out.append(input, pos, std::string::npos);
+                break;
+            }
+            out.append(input, pos, open - pos);
+
+            std::size_t close = input.find('>', open + 1);
+            if (close == std::string::npos) {
+                out.append(input, open, std::string::npos);
+                break;
+            }
+
+            std::string tag = input.substr(open + 1, close - open - 1);
+            std::string tagLow = ToLowerAscii(tag);
+
+            if (tagLow.rfind("alias=", 0) == 0) {
+                std::string aliasLow = tagLow.substr(6);
+                if (ContainsAny(aliasLow, {
+                        "location", "loc", "hold", "dungeon", "cave", "fort", "city",
+                        "town", "place", "camp", "ruin", "mine", "shrine", "sanctuary",
+                        "keep", "barrow", "tower", "inn", "farm", "house", "hall", "lair",
+                        "outpost", "settlement", "village", "region", "area", "site" })) {
+                    out += "해당 지역";
+                } else if (ContainsAny(aliasLow, {
+                        "letter", "note", "book", "journal", "scroll", "missive",
+                        "bounty", "contract", "document", "map", "tome", "page", "diary" })) {
+                    out += "쪽지";
+                } else if (ContainsAny(aliasLow, {
+                        "item", "weapon", "armor", "sword", "axe", "bow", "shield",
+                        "ring", "amulet", "gem", "artifact", "relic", "key", "gold",
+                        "potion", "chest", "treasure", "loot", "gemstone", "staff", "dagger" })) {
+                    out += "해당 물건";
+                } else {
+                    out += "해당 대상";
+                }
+            } else if (tagLow.rfind("global=", 0) == 0) {
+                out += "지정 수량";
+            } else {
+                // 다른 꺾쇠 표기는 그대로 보존
+                out.append(input, open, close - open + 1);
+            }
+
+            pos = close + 1;
+        }
+        return out;
+    }
+
     std::string SanitizeFilename(const std::string& input)
     {
         std::string out;
@@ -315,6 +420,25 @@ namespace
             std::string low = ToLowerAscii(std::string(file->GetFilename()));
             if (ContainsAny(low, patterns)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    bool IsTwoHandedWeapon(RE::TESForm* a_form)
+    {
+        if (!a_form) {
+            return false;
+        }
+        if (auto* weap = a_form->As<RE::TESObjectWEAP>()) {
+            switch (weap->GetWeaponType()) {
+            case RE::WEAPON_TYPE::kTwoHandSword:
+            case RE::WEAPON_TYPE::kTwoHandAxe:
+            case RE::WEAPON_TYPE::kBow:
+            case RE::WEAPON_TYPE::kCrossbow:
+                return true;
+            default:
+                return false;
             }
         }
         return false;
@@ -537,15 +661,28 @@ namespace
     std::string ResolveFriendlyFactionName(RE::TESFaction* fac)
     {
         const char* rawName = fac->GetName();
-        if (rawName && rawName[0] != '\0') {
-            return std::string(rawName);
+        const char* edidRaw = fac->GetFormEditorID();
+        std::string nameStr = (rawName && rawName[0] != '\0') ? std::string(rawName) : "";
+        std::string edidStr = (edidRaw && edidRaw[0] != '\0') ? std::string(edidRaw) : "";
+        std::string nameLow = ToLowerAscii(nameStr);
+        std::string edidLow = ToLowerAscii(edidStr);
+
+        // HoneyPopcorn / Adventurer's Guild 내부 랭크 팩션(HSORank 등) 자동 통합
+        if (nameLow == "hsorank" ||
+            edidLow.find("hsorank") != std::string::npos ||
+            nameLow == "the adventurer's guild" ||
+            nameLow == "adventurer's guild" ||
+            nameLow == "adventurers guild") {
+            return "모험가 길드";
         }
 
-        const char* edidRaw = fac->GetFormEditorID();
-        if (!edidRaw || edidRaw[0] == '\0') {
+        if (!nameStr.empty()) {
+            return nameStr;
+        }
+
+        if (edidLow.empty()) {
             return "";
         }
-        std::string edidLow = ToLowerAscii(edidRaw);
 
         static const std::map<std::string, const char*> kKnownGuilds = {
             { "companionsfaction",          "컴패니언즈" },
@@ -558,7 +695,8 @@ namespace
             { "cwimperialfaction",          "제국군" },
             { "cwsonsfaction",              "스톰클록" },
             { "dbm_explorersguildfaction",  "드래곤본 박물관 탐험가 길드" },
-            { "dbm_museumfaction",          "드래곤본 박물관" }
+            { "dbm_museumfaction",          "드래곤본 박물관" },
+            { "hsorank",                    "모험가 길드" }
         };
 
         auto it = kKnownGuilds.find(edidLow);
@@ -1222,7 +1360,7 @@ namespace
     };
 
     // --------------------------------------------------------
-    // Prompt header & Snapshot Export (Both TXT and JSON)
+    // Prompt header & Snapshot Builder (Shared by Save Export & Prisma UI)
     // --------------------------------------------------------
     void WriteJournalPromptHeader(std::ostringstream& out, bool isFemale)
     {
@@ -1254,12 +1392,13 @@ namespace
         std::string sourceMod;
     };
 
-    void ExportJournalSnapshot(const char* triggerReason)
+    SnapshotResult BuildJournalSnapshot(const char* triggerReason, bool buildTxt)
     {
+        SnapshotResult res{};
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* dataHandler = RE::TESDataHandler::GetSingleton();
         if (!player || !dataHandler) {
-            return;
+            return res;
         }
 
         if (!g_state.sessionInitialized) {
@@ -1267,7 +1406,6 @@ namespace
         }
 
         std::lock_guard<std::mutex> lock(g_state.mtx);
-        SKSE::log::info("ExportJournalSnapshot start ({})", triggerReason);
 
         // Sync any missed quest acceptances/completions
         SyncQuestChangesLocked();
@@ -1301,7 +1439,7 @@ namespace
         bool modLotd = IsPluginLoaded(dataHandler, "LegacyoftheDragonborn.esm");
         bool modHof = IsPluginLoaded(dataHandler, "LOTD_HUB.esp") ||
                       IsAnyPluginMatchingLoaded(dataHandler, { "lotd_hub", "halloftheforgotten" });
-        bool modAdvGuild = IsAnyPluginMatchingLoaded(dataHandler, { "honeypopcorn", "adventureguild", "adventurersguild" });
+        bool modAdvGuild = IsAnyPluginMatchingLoaded(dataHandler, { "honeypopcorn", "adventureguild", "adventurersguild", "adventurer's guild" });
         bool modVigilant = IsPluginLoaded(dataHandler, "Vigilant.esm");
         bool modWintersun = IsPluginLoaded(dataHandler, "Wintersun - Faiths of Skyrim.esp") ||
                             IsAnyPluginMatchingLoaded(dataHandler, { "wintersun" });
@@ -1361,18 +1499,18 @@ namespace
         int maxMagicka = avOwner ? static_cast<int>(std::lround(avOwner->GetPermanentActorValue(RE::ActorValue::kMagicka))) : 100;
         int maxStamina = avOwner ? static_cast<int>(std::lround(avOwner->GetPermanentActorValue(RE::ActorValue::kStamina))) : 100;
 
-        // 4. Equipment (8 slots)
-        auto getHandName = [&](bool isLeft) -> std::string {
-            if (auto* obj = player->GetEquippedObject(isLeft)) {
-                const char* nm = obj->GetName();
-                if (nm && nm[0] != '\0') {
-                    return std::string(nm);
-                }
-            }
-            return "";
+        // 4. Equipment (8 slots — 양손 무기·활·석궁은 왼손 중복 표기 제거)
+        auto* rightForm = player->GetEquippedObject(false);
+        auto* leftForm = player->GetEquippedObject(true);
+
+        auto formDisplayName = [](RE::TESForm* f) -> std::string {
+            if (!f) return "";
+            const char* nm = f->GetName();
+            return (nm && nm[0] != '\0') ? std::string(nm) : "";
         };
-        std::string eqRight = getHandName(false);
-        std::string eqLeft = getHandName(true);
+
+        std::string eqRight = formDisplayName(rightForm);
+        std::string eqLeft = IsTwoHandedWeapon(rightForm) ? "" : formDisplayName(leftForm);
         std::string eqHead = GetEquippedSlotName(player, RE::BGSBipedObjectForm::BipedObjectSlot::kHead);
         if (eqHead.empty()) eqHead = GetEquippedSlotName(player, RE::BGSBipedObjectForm::BipedObjectSlot::kCirclet);
         if (eqHead.empty()) eqHead = GetEquippedSlotName(player, RE::BGSBipedObjectForm::BipedObjectSlot::kHair);
@@ -1449,7 +1587,7 @@ namespace
             }
         }
 
-        // 6. Factions (filtered, gender-aware rank title)
+        // 6. Factions (filtered, gender-aware rank title, HSORank -> 모험가 길드 통합 + 중복 병합)
         std::map<RE::FormID, std::pair<RE::TESFaction*, std::int8_t>> activeFactions;
         player->VisitFactions([&](RE::TESFaction* a_faction, std::int8_t a_rank) -> bool {
             if (!a_faction) {
@@ -1465,6 +1603,7 @@ namespace
         });
 
         std::vector<CollectedFaction> cleanFactions;
+        std::unordered_map<std::string, std::size_t> factionIndexByName;
         for (const auto& [id, pair] : activeFactions) {
             auto* fac = pair.first;
             std::int8_t rank = pair.second;
@@ -1494,7 +1633,20 @@ namespace
                 ++idx;
             }
 
-            cleanFactions.push_back({ facName, static_cast<int>(rank), rankTitle, GetSourceFileName(fac) });
+            int rankInt = static_cast<int>(rank);
+            auto dupIt = factionIndexByName.find(facName);
+            if (dupIt != factionIndexByName.end()) {
+                auto& existing = cleanFactions[dupIt->second];
+                if (rankInt > existing.rank || (existing.rankTitle.empty() && !rankTitle.empty())) {
+                    existing.rank = std::max(existing.rank, rankInt);
+                    if (!rankTitle.empty()) {
+                        existing.rankTitle = rankTitle;
+                    }
+                }
+            } else {
+                factionIndexByName[facName] = cleanFactions.size();
+                cleanFactions.push_back({ facName, rankInt, rankTitle, GetSourceFileName(fac) });
+            }
         }
 
         // 7. Globals scan: Museum / HOF / Adventurer's Guild / Wintersun Favor
@@ -1502,9 +1654,6 @@ namespace
         int lotdMax = -1;
         int hofTccCount = 0;
         int hofTccTotal = 0;
-        std::vector<std::string> lotdLines;
-        std::vector<std::string> hofLines;
-        std::vector<std::string> advGuildLines;
 
         struct TccEntry
         {
@@ -1543,24 +1692,6 @@ namespace
                 } else if (edidLow == "dbm_displaymax") {
                     lotdMax = valInt;
                 }
-                if (edidLow == "dbm_displaycount" || edidLow == "dbm_displaymax" ||
-                    edidLow == "dbm_adventuredisplay" ||
-                    ContainsAny(edidLow, { "displaycount", "displaymax", "exhibit", "explorerguild" })) {
-                    lotdLines.push_back("- [" + srcOrig + "] " + edid + " = " + std::to_string(valInt));
-                }
-            } else if (srcLow == "lotd_hub.esp" || srcLow.find("lotd_hub_") == 0) {
-                if (hofLines.size() < 25) {
-                    hofLines.push_back("- [" + srcOrig + "] " + edid + " = " + std::to_string(valInt));
-                }
-            } else if (srcLow.find("adventurer") != std::string::npos ||
-                       srcLow.find("adventureguild") != std::string::npos ||
-                       srcLow.find("honeypopcorn") != std::string::npos) {
-                if (!ContainsAny(edidLow, { "version", "debug" }) &&
-                    ContainsAny(edidLow, { "rank", "fame", "point", "guild", "count", "total", "clear", "quest", "grade", "tier" })) {
-                    if (advGuildLines.size() < 25) {
-                        advGuildLines.push_back("- [" + srcOrig + "] " + edid + " = " + std::to_string(valInt));
-                    }
-                }
             } else if (srcLow.find("lotd_tcc_") == 0) {
                 const std::string countPrefix = "_globalcount_";
                 const std::string totalPrefix = "_globaltotal_";
@@ -1589,7 +1720,6 @@ namespace
 
         int tccSumCount = 0;
         int tccSumTotal = 0;
-        std::vector<std::string> collectedExhibits;
         for (const auto& [k, e] : tccMap) {
             tccSumCount += e.count;
             tccSumTotal += e.total;
@@ -1597,12 +1727,9 @@ namespace
                 hofTccCount += e.count;
                 hofTccTotal += e.total;
             }
-            if (e.count > 0) {
-                collectedExhibits.push_back("  - " + e.label + ": " + std::to_string(e.count) + " / " + std::to_string(e.total));
-            }
         }
 
-        // 8. Quests (UNLIMITED active list + radiant misc count sync)
+        // 8. Quests (UNLIMITED active list + <Alias=...> 정리 + radiant misc count sync)
         struct CategoryBucket
         {
             const char* title;
@@ -1632,7 +1759,7 @@ namespace
             auto cat = ClassifyQuest(quest);
             auto& bucket = buckets[cat];
             RE::FormID fid = quest->GetFormID();
-            std::string nameStr(quest->GetName());
+            std::string nameStr = SanitizeObjectiveText(quest->GetName());
 
             bool wasVisible = g_state.sessionStartVisibleQuests.contains(fid);
             bool wasCompleted = g_state.sessionStartCompletedQuests.contains(fid);
@@ -1661,9 +1788,9 @@ namespace
                     }
                     auto st = obj->state.get();
                     if (st == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
-                        qs.activeObjectives.emplace_back(text);
+                        qs.activeObjectives.emplace_back(SanitizeObjectiveText(text));
                     } else if (st == RE::QUEST_OBJECTIVE_STATE::kCompletedDisplayed) {
-                        qs.completedObjectives.emplace_back(text);
+                        qs.completedObjectives.emplace_back(SanitizeObjectiveText(text));
                     }
                 }
                 bucket.activeQuests.push_back(std::move(qs));
@@ -1683,7 +1810,7 @@ namespace
             grandTotalCompleted += b.totalCompleted;
         }
 
-        // 9. Housing 17종 (SEH-safe Inventory Keys + DLC/CC Quests; no unsafe interiorCells scan!)
+        // 9. Housing 17종 (SEH-safe Inventory Keys + DLC/CC Quests)
         bool vanillaHouses5[5] = { false, false, false, false, false };
         int statGold = 0;
         if (!SafeQueryInventorySEH(player, vanillaHouses5, &statGold)) {
@@ -1953,119 +2080,123 @@ namespace
         };
 
         // --------------------------------------------------------
-        // Build TXT output (Human + AI prompt ready)
+        // Build TXT output (only when exporting to file)
         // --------------------------------------------------------
-        std::ostringstream txt;
-        WriteJournalPromptHeader(txt, isFemale);
+        if (buildTxt) {
+            std::ostringstream txt;
+            WriteJournalPromptHeader(txt, isFemale);
 
-        txt << "====================================================================\n";
-        txt << "[스카이림 모험 원본 데이터 v2.1.1]\n";
-        txt << "기록 시각: " << GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S") << " (" << triggerReason << ")\n";
-        txt << "====================================================================\n\n";
+            txt << "====================================================================\n";
+            txt << "[스카이림 모험 원본 데이터 v2.2.0]\n";
+            txt << "기록 시각: " << GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S") << " (" << triggerReason << ")\n";
+            txt << "====================================================================\n\n";
 
-        txt << "[기본 정보]\n";
-        txt << "- 캐릭터 이름: " << playerName << " (" << (isFemale ? "여" : "남") << ")\n";
-        txt << "- 종족: " << raceName << "\n";
-        txt << "- 레벨: " << level << "\n";
-        txt << "- 날짜: " << gameDateStr << " (제 " << daysPassed << "일차)\n";
-        txt << "- 현재 위치: " << currentLoc << "\n";
-        if (sortedSkills.size() >= 2) {
-            txt << "- 가장 높은 스킬 2개: " << sortedSkills[0].name << "(" << sortedSkills[0].baseVal << ") + "
-                << sortedSkills[1].name << "(" << sortedSkills[1].baseVal << ")\n";
-        }
-        txt << "- 전투 능력치: 공격 " << attackDamage << " / 방어 " << armorRating << " / 마저 " << magicResist
-            << "% (화염 " << fireResist << "%, 냉기 " << frostResist << "%, 전격 " << shockResist << "%)\n";
-        txt << "- 체력/매지카/지구력: " << maxHealth << " / " << maxMagicka << " / " << maxStamina << "\n";
-        txt << "- 착용 장비: 오른손=" << (eqRight.empty() ? "-" : eqRight)
-            << ", 왼손=" << (eqLeft.empty() ? "-" : eqLeft)
-            << ", 투구=" << (eqHead.empty() ? "-" : eqHead)
-            << ", 갑옷=" << (eqBody.empty() ? "-" : eqBody)
-            << ", 장갑=" << (eqHands.empty() ? "-" : eqHands)
-            << ", 신발=" << (eqFeet.empty() ? "-" : eqFeet)
-            << ", 목걸이=" << (eqAmulet.empty() ? "-" : eqAmulet)
-            << ", 반지=" << (eqRing.empty() ? "-" : eqRing) << "\n";
-        txt << "- 동행: ";
-        if (companions.empty()) txt << "홀로 여행 중\n";
-        else {
-            for (size_t i = 0; i < companions.size(); ++i) {
-                if (i > 0) txt << ", ";
-                txt << companions[i];
+            txt << "[기본 정보]\n";
+            txt << "- 캐릭터 이름: " << playerName << " (" << (isFemale ? "여" : "남") << ")\n";
+            txt << "- 종족: " << raceName << "\n";
+            txt << "- 레벨: " << level << "\n";
+            txt << "- 날짜: " << gameDateStr << " (제 " << daysPassed << "일차)\n";
+            txt << "- 현재 위치: " << currentLoc << "\n";
+            if (sortedSkills.size() >= 2) {
+                txt << "- 가장 높은 스킬 2개: " << sortedSkills[0].name << "(" << sortedSkills[0].baseVal << ") + "
+                    << sortedSkills[1].name << "(" << sortedSkills[1].baseVal << ")\n";
             }
-            txt << "\n";
-        }
-        txt << "- 선돌: " << (standingStone.empty() ? "-" : standingStone)
-            << " | 축복: " << (shrineBlessing.empty() ? "-" : shrineBlessing);
-        if (modWintersun) {
-            txt << " | 윈터선 신앙: " << (wintersunDeity.empty() ? "없음" : wintersunDeity);
-            if (wintersunFavor >= 0) txt << " (" << wintersunFavor << "%)";
-        }
-        txt << "\n";
-        txt << "- 여정 지표: 발견 " << statLocs << "곳 / 마친 모험 " << grandTotalCompleted
-            << "건 / 처치한 용 " << statDragons << "마리 / 골드 " << statGold << "G / 현상금 "
-            << (bountyUnknown ? "확인불가" : (std::to_string(totalBounty) + "G"))
-            << " / 입양 자녀 " << statAdopted << "명\n\n";
-
-        txt << "[주요 능력치 - 18개 스킬 (기본값)]\n";
-        for (const auto& sv : skillVals) {
-            txt << "- " << sv.name << ": " << sv.baseVal;
-            if (sv.effVal != sv.baseVal) txt << " (보정: " << sv.effVal << ")";
-            txt << "\n";
-        }
-        txt << "\n";
-
-        txt << "[세력 관계 - 가입된 실제 세력]\n";
-        if (cleanFactions.empty()) {
-            txt << "- (현재 가입된 주요 세력 없음)\n";
-        } else {
-            for (const auto& cf : cleanFactions) {
-                txt << "- " << cf.name << " | 랭크: " << cf.rank;
-                if (!cf.rankTitle.empty()) txt << " (" << cf.rankTitle << ")";
-                txt << " | 출처: " << cf.sourceMod << "\n";
-            }
-        }
-        txt << "\n";
-
-        txt << "[최근 발견 장소]\n";
-        txt << "- 대표 장소: " << featuredLocName << " (" << featuredTerrain << " / " << featuredTerrainKr << ")\n";
-        if (!g_state.sessionDiscoveredLocations.empty()) {
-            txt << "- 이번 여정 신규 발견: ";
-            for (size_t i = 0; i < g_state.sessionDiscoveredLocations.size(); ++i) {
-                if (i > 0) txt << ", ";
-                txt << g_state.sessionDiscoveredLocations[i];
-            }
-            txt << "\n";
-        }
-        txt << "\n";
-
-        txt << "[모험 일지 요약] 이번 완료 " << grandSessionCompleted << " / 누적 완료 " << grandTotalCompleted << "\n";
-        for (auto cat : order) {
-            const auto& b = buckets[cat];
-            txt << "### " << b.title << " (누적 완료 " << b.totalCompleted << " / 진행 중 " << b.activeQuests.size() << ")\n";
-            for (const auto& qs : b.activeQuests) {
-                txt << "  - [진행] " << qs.name << "\n";
-                for (const auto& obj : qs.activeObjectives) txt << "      [ ] " << obj << "\n";
-                for (const auto& obj : qs.completedObjectives) txt << "      [v] " << obj << "\n";
-            }
-            if (!b.newlyReceived.empty()) {
-                txt << "  * 새로 마주한 모험: ";
-                for (size_t i = 0; i < b.newlyReceived.size(); ++i) {
+            txt << "- 전투 능력치: 공격 " << attackDamage << " / 방어 " << armorRating << " / 마저 " << magicResist
+                << "% (화염 " << fireResist << "%, 냉기 " << frostResist << "%, 전격 " << shockResist << "%)\n";
+            txt << "- 체력/매지카/지구력: " << maxHealth << " / " << maxMagicka << " / " << maxStamina << "\n";
+            txt << "- 착용 장비: 오른손=" << (eqRight.empty() ? "-" : eqRight)
+                << ", 왼손=" << (eqLeft.empty() ? "-" : eqLeft)
+                << ", 투구=" << (eqHead.empty() ? "-" : eqHead)
+                << ", 갑옷=" << (eqBody.empty() ? "-" : eqBody)
+                << ", 장갑=" << (eqHands.empty() ? "-" : eqHands)
+                << ", 신발=" << (eqFeet.empty() ? "-" : eqFeet)
+                << ", 목걸이=" << (eqAmulet.empty() ? "-" : eqAmulet)
+                << ", 반지=" << (eqRing.empty() ? "-" : eqRing) << "\n";
+            txt << "- 동행: ";
+            if (companions.empty()) txt << "홀로 여행 중\n";
+            else {
+                for (size_t i = 0; i < companions.size(); ++i) {
                     if (i > 0) txt << ", ";
-                    txt << b.newlyReceived[i];
+                    txt << companions[i];
                 }
                 txt << "\n";
             }
-            if (!b.completedThisSession.empty()) {
-                txt << "  * 이번 여정 완료: ";
-                for (size_t i = 0; i < b.completedThisSession.size(); ++i) {
+            txt << "- 선돌: " << (standingStone.empty() ? "-" : standingStone)
+                << " | 축복: " << (shrineBlessing.empty() ? "-" : shrineBlessing);
+            if (modWintersun) {
+                txt << " | 윈터선 신앙: " << (wintersunDeity.empty() ? "없음" : wintersunDeity);
+                if (wintersunFavor >= 0) txt << " (" << wintersunFavor << "%)";
+            }
+            txt << "\n";
+            txt << "- 여정 지표: 발견 " << statLocs << "곳 / 마친 모험 " << grandTotalCompleted
+                << "건 / 처치한 용 " << statDragons << "마리 / 골드 " << statGold << "G / 현상금 "
+                << (bountyUnknown ? "확인불가" : (std::to_string(totalBounty) + "G"))
+                << " / 입양 자녀 " << statAdopted << "명\n\n";
+
+            txt << "[주요 능력치 - 18개 스킬 (기본값)]\n";
+            for (const auto& sv : skillVals) {
+                txt << "- " << sv.name << ": " << sv.baseVal;
+                if (sv.effVal != sv.baseVal) txt << " (보정: " << sv.effVal << ")";
+                txt << "\n";
+            }
+            txt << "\n";
+
+            txt << "[세력 관계 - 가입된 실제 세력]\n";
+            if (cleanFactions.empty()) {
+                txt << "- (현재 가입된 주요 세력 없음)\n";
+            } else {
+                for (const auto& cf : cleanFactions) {
+                    txt << "- " << cf.name << " | 랭크: " << cf.rank;
+                    if (!cf.rankTitle.empty()) txt << " (" << cf.rankTitle << ")";
+                    txt << " | 출처: " << cf.sourceMod << "\n";
+                }
+            }
+            txt << "\n";
+
+            txt << "[최근 발견 장소]\n";
+            txt << "- 대표 장소: " << featuredLocName << " (" << featuredTerrain << " / " << featuredTerrainKr << ")\n";
+            if (!g_state.sessionDiscoveredLocations.empty()) {
+                txt << "- 이번 여정 신규 발견: ";
+                for (size_t i = 0; i < g_state.sessionDiscoveredLocations.size(); ++i) {
                     if (i > 0) txt << ", ";
-                    txt << b.completedThisSession[i];
+                    txt << g_state.sessionDiscoveredLocations[i];
                 }
                 txt << "\n";
             }
-        }
-        txt << "\n[누적 연대기 (" << g_state.chronicle.size() << "건)]\n";
-        for (const auto& ce : g_state.chronicle) {
-            txt << "- [" << ce.kind << "] " << ce.gameDate << " | " << ce.title << " — " << ce.detail << " (" << ce.tag << ")\n";
+            txt << "\n";
+
+            txt << "[모험 일지 요약] 이번 완료 " << grandSessionCompleted << " / 누적 완료 " << grandTotalCompleted << "\n";
+            for (auto cat : order) {
+                const auto& b = buckets[cat];
+                txt << "### " << b.title << " (누적 완료 " << b.totalCompleted << " / 진행 중 " << b.activeQuests.size() << ")\n";
+                for (const auto& qs : b.activeQuests) {
+                    txt << "  - [진행] " << qs.name << "\n";
+                    for (const auto& obj : qs.activeObjectives) txt << "      [ ] " << obj << "\n";
+                    for (const auto& obj : qs.completedObjectives) txt << "      [v] " << obj << "\n";
+                }
+                if (!b.newlyReceived.empty()) {
+                    txt << "  * 새로 마주한 모험: ";
+                    for (size_t i = 0; i < b.newlyReceived.size(); ++i) {
+                        if (i > 0) txt << ", ";
+                        txt << b.newlyReceived[i];
+                    }
+                    txt << "\n";
+                }
+                if (!b.completedThisSession.empty()) {
+                    txt << "  * 이번 여정 완료: ";
+                    for (size_t i = 0; i < b.completedThisSession.size(); ++i) {
+                        if (i > 0) txt << ", ";
+                        txt << b.completedThisSession[i];
+                    }
+                    txt << "\n";
+                }
+            }
+            txt << "\n[누적 연대기 (" << g_state.chronicle.size() << "건)]\n";
+            for (const auto& ce : g_state.chronicle) {
+                txt << "- [" << ce.kind << "] " << ce.gameDate << " | " << ce.title << " — " << ce.detail << " (" << ce.tag << ")\n";
+            }
+
+            res.txtContent = txt.str();
         }
 
         // --------------------------------------------------------
@@ -2078,7 +2209,7 @@ namespace
 
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.1.1\",\n";
+        js << "  \"version\": \"2.2.0\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -2307,13 +2438,31 @@ namespace
         js << "  ]\n";
         js << "}\n";
 
-        // Write both files into output folder
+        res.ok = true;
+        res.playerName = std::move(playerName);
+        res.jsonContent = js.str();
+        return res;
+    }
+
+    void ExportJournalSnapshot(const char* triggerReason)
+    {
+        SKSE::log::info("ExportJournalSnapshot start ({})", triggerReason);
+        auto snap = BuildJournalSnapshot(triggerReason, true);
+        if (!snap.ok) {
+            return;
+        }
+
         try {
             auto outDir = JournalPaths::GetOutputDirectory();
             std::filesystem::create_directories(outDir);
 
-            std::string safeName = SanitizeFilename(playerName);
-            std::string txtNameUtf8 = g_state.sessionStamp + "_" + safeName + "_여행기.txt";
+            std::string safeName = SanitizeFilename(snap.playerName);
+            std::string stamp;
+            {
+                std::lock_guard<std::mutex> lock(g_state.mtx);
+                stamp = g_state.sessionStamp;
+            }
+            std::string txtNameUtf8 = stamp + "_" + safeName + "_여행기.txt";
             std::string jsonNameUtf8 = safeName + "_journal_data.json";
 
             auto txtFile = outDir / JournalPaths::Utf8ToPath(txtNameUtf8);
@@ -2322,8 +2471,7 @@ namespace
             {
                 std::ofstream ofs(txtFile, std::ios::out | std::ios::binary | std::ios::trunc);
                 if (ofs.is_open()) {
-                    const std::string content = txt.str();
-                    ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
+                    ofs.write(snap.txtContent.data(), static_cast<std::streamsize>(snap.txtContent.size()));
                     ofs.close();
                     SKSE::log::info("Exported TXT: {}", txtFile.string());
                 }
@@ -2331,8 +2479,7 @@ namespace
             {
                 std::ofstream ofs(jsonFile, std::ios::out | std::ios::binary | std::ios::trunc);
                 if (ofs.is_open()) {
-                    const std::string content = js.str();
-                    ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
+                    ofs.write(snap.jsonContent.data(), static_cast<std::streamsize>(snap.jsonContent.size()));
                     ofs.close();
                     SKSE::log::info("Exported JSON: {}", jsonFile.string());
                 }
@@ -2342,6 +2489,205 @@ namespace
         }
     }
 
+    // --------------------------------------------------------
+    // Prisma UI Integration (Safe when Prisma UI is not installed)
+    // --------------------------------------------------------
+    void ReloadHotkeyConfig()
+    {
+        auto cfg = JournalPaths::GetHotkeyConfig();
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            g_hotkeyCfg = cfg;
+        }
+        SKSE::log::info("INI hotkey loaded: enablePrismaUI={}, pauseOnOpen={}, key={} (scan=0x{:X})",
+            cfg.enablePrismaUI, cfg.pauseGameOnOpen, cfg.displayLabel, cfg.toggleScanCode);
+    }
+
+    bool IsGameplayUiAvailable()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* ui = RE::UI::GetSingleton();
+        if (!player || !ui) {
+            return false;
+        }
+        if (ui->IsMenuOpen(RE::MainMenu::MENU_NAME) ||
+            ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) ||
+            ui->IsMenuOpen(RE::Console::MENU_NAME) ||
+            ui->IsMenuOpen(RE::FaderMenu::MENU_NAME)) {
+            return false;
+        }
+        return true;
+    }
+
+    void CloseJournalUIMainThread()
+    {
+        if (g_prismaUI && g_journalView != 0 && g_prismaUI->IsValid(g_journalView)) {
+            if (g_prismaUI->HasFocus(g_journalView)) {
+                g_prismaUI->Unfocus(g_journalView);
+            }
+            g_prismaUI->Hide(g_journalView);
+        }
+        g_journalOpen.store(false);
+        g_pendingOpen.store(false);
+    }
+
+    void OpenJournalUIMainThread()
+    {
+        if (!g_prismaUI || g_journalView == 0 || !g_prismaUI->IsValid(g_journalView)) {
+            return;
+        }
+        if (!IsGameplayUiAvailable()) {
+            return;
+        }
+        if (!g_prismaDomReady.load()) {
+            g_pendingOpen.store(true);
+            SKSE::log::info("PrismaUI DOM not ready yet; queued open request.");
+            return;
+        }
+        if (g_prismaUI->HasAnyActiveFocus() && !g_journalOpen.load()) {
+            return;
+        }
+
+        bool pauseGame = true;
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            pauseGame = g_hotkeyCfg.pauseGameOnOpen;
+        }
+
+        auto snap = BuildJournalSnapshot("인게임 실시간 열람", false);
+        if (!snap.ok) {
+            return;
+        }
+
+        std::string js;
+        js.reserve(snap.jsonContent.size() + 192);
+        js += "try{if(window.SkyrimJournalBridge){window.SkyrimJournalBridge.setIngameMode(true);window.SkyrimJournalBridge.loadFromGameJson(\"";
+        js += EscapeJsString(snap.jsonContent);
+        js += "\");}}catch(e){console.error(e);}";
+
+        g_prismaUI->Invoke(g_journalView, js.c_str());
+        g_prismaUI->Show(g_journalView);
+        g_prismaUI->Focus(g_journalView, pauseGame);
+        g_journalOpen.store(true);
+    }
+
+    void OnJSCloseRequested(const char*)
+    {
+        if (auto* task = SKSE::GetTaskInterface()) {
+            task->AddTask([]() { CloseJournalUIMainThread(); });
+        } else {
+            CloseJournalUIMainThread();
+        }
+    }
+
+    void OnJournalDomReady(PrismaView a_view)
+    {
+        SKSE::log::info("PrismaUI DOM ready (view={}).", a_view);
+        g_prismaDomReady.store(true);
+        if (g_prismaUI && g_prismaUI->IsValid(a_view)) {
+            g_prismaUI->RegisterJSListener(a_view, "skyrimCloseJournal", OnJSCloseRequested);
+            g_prismaUI->Invoke(a_view, "if(window.SkyrimJournalBridge){window.SkyrimJournalBridge.setIngameMode(true);}");
+            if (g_pendingOpen.exchange(false)) {
+                if (auto* task = SKSE::GetTaskInterface()) {
+                    task->AddTask([]() { OpenJournalUIMainThread(); });
+                }
+            } else {
+                g_prismaUI->Hide(a_view);
+            }
+        }
+    }
+
+    void InitializePrismaUI()
+    {
+        bool enableUI = true;
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            enableUI = g_hotkeyCfg.enablePrismaUI;
+        }
+        if (!enableUI) {
+            SKSE::log::info("PrismaUI disabled via INI (EnablePrismaUI = false).");
+            return;
+        }
+
+        g_prismaUI = static_cast<PRISMA_UI_API::IVPrismaUI1*>(
+            PRISMA_UI_API::RequestPluginAPI(PRISMA_UI_API::InterfaceVersion::V1));
+        if (!g_prismaUI) {
+            SKSE::log::info("PrismaUI.dll not detected; running in file-export only mode.");
+            return;
+        }
+
+        g_journalView = g_prismaUI->CreateView("SkyrimAdventureJournal/index.html", OnJournalDomReady);
+        if (g_journalView != 0 && g_prismaUI->IsValid(g_journalView)) {
+            g_prismaUI->Hide(g_journalView);
+            SKSE::log::info("PrismaUI journal view created successfully (view={}).", g_journalView);
+        } else {
+            SKSE::log::warn("PrismaUI CreateView failed; check Data\\PrismaUI\\views\\SkyrimAdventureJournal\\index.html");
+            g_journalView = 0;
+        }
+    }
+
+    class JournalInputListener : public RE::BSTEventSink<RE::InputEvent*>
+    {
+    public:
+        static JournalInputListener* GetSingleton()
+        {
+            static JournalInputListener singleton;
+            return &singleton;
+        }
+
+        RE::BSEventNotifyControl ProcessEvent(
+            RE::InputEvent* const* a_event,
+            RE::BSTEventSource<RE::InputEvent*>*) override
+        {
+            if (!a_event || !g_prismaUI || g_journalView == 0) {
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            JournalPaths::HotkeyConfig cfg;
+            {
+                std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+                cfg = g_hotkeyCfg;
+            }
+            if (!cfg.enablePrismaUI || cfg.toggleScanCode == 0) {
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            for (auto* ev = *a_event; ev; ev = ev->next) {
+                if (ev->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
+                    continue;
+                }
+                auto* btn = ev->AsButtonEvent();
+                if (!btn || !btn->IsDown() || btn->GetDevice() != RE::INPUT_DEVICE::kKeyboard) {
+                    continue;
+                }
+
+                std::uint32_t scanCode = btn->GetIDCode();
+                bool isOpen = g_journalOpen.load();
+
+                if (isOpen && scanCode == 0x01) { // ESC
+                    if (auto* task = SKSE::GetTaskInterface()) {
+                        task->AddTask([]() { CloseJournalUIMainThread(); });
+                    }
+                    break;
+                }
+
+                if (scanCode == cfg.toggleScanCode && JournalPaths::IsModifierStateMatched(cfg)) {
+                    if (isOpen) {
+                        if (auto* task = SKSE::GetTaskInterface()) {
+                            task->AddTask([]() { CloseJournalUIMainThread(); });
+                        }
+                    } else if (IsGameplayUiAvailable()) {
+                        if (auto* task = SKSE::GetTaskInterface()) {
+                            task->AddTask([]() { OpenJournalUIMainThread(); });
+                        }
+                    }
+                    break;
+                }
+            }
+            return RE::BSEventNotifyControl::kContinue;
+        }
+    };
+
     void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
     {
         if (!a_msg) {
@@ -2349,6 +2695,7 @@ namespace
         }
         switch (a_msg->type) {
         case SKSE::MessagingInterface::kDataLoaded:
+            ReloadHotkeyConfig();
             if (auto* locSource = RE::LocationDiscovery::GetEventSource()) {
                 locSource->AddEventSink(LocationDiscoveryListener::GetSingleton());
                 SKSE::log::info("Registered LocationDiscovery event sink.");
@@ -2359,17 +2706,27 @@ namespace
                 scriptHolder->AddEventSink<RE::TESDeathEvent>(DeathListener::GetSingleton());
                 SKSE::log::info("Registered QuestStage, TrackedStats, and Death event sinks.");
             }
+            if (auto* inputMgr = RE::BSInputDeviceManager::GetSingleton()) {
+                inputMgr->AddEventSink(JournalInputListener::GetSingleton());
+                SKSE::log::info("Registered JournalInputListener.");
+            }
+            InitializePrismaUI();
             break;
 
         case SKSE::MessagingInterface::kNewGame:
+            CloseJournalUIMainThread();
+            ReloadHotkeyConfig();
             CaptureSessionStart(true);
             break;
 
         case SKSE::MessagingInterface::kPostLoadGame:
+            CloseJournalUIMainThread();
+            ReloadHotkeyConfig();
             CaptureSessionStart(false);
             break;
 
         case SKSE::MessagingInterface::kSaveGame:
+            ReloadHotkeyConfig();
             ExportJournalSnapshot("게임 저장");
             break;
 
@@ -2398,7 +2755,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.1.1 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.2.0 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
