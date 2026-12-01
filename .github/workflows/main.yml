@@ -55,6 +55,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "dist/SKSE/Plugins" | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist/PrismaUI/views/SkyrimAdventureJournal" | Out-Null
           $dll = Get-ChildItem -Path "build" -Filter "SkyrimAdventureJournal.dll" -Recurse | Select-Object -First 1
           if (-not $dll) {
             Write-Error "SkyrimAdventureJournal.dll was not found!"
@@ -64,10 +65,11 @@ jobs:
           Copy-Item "SkyrimAdventureJournal.ini" -Destination "dist/SKSE/Plugins/SkyrimAdventureJournal.ini"
           if (Test-Path "SkyrimAdventureJournal_Book.html") {
             Copy-Item "SkyrimAdventureJournal_Book.html" -Destination "dist/SkyrimAdventureJournal_Book.html"
+            Copy-Item "SkyrimAdventureJournal_Book.html" -Destination "dist/PrismaUI/views/SkyrimAdventureJournal/index.html"
           }
 
       - name: Upload SkyrimAdventureJournal (SE+AE Universal)
         uses: actions/upload-artifact@v4
         with:
-          name: SkyrimAdventureJournal-v2.1-Universal
+          name: SkyrimAdventureJournal-v2.2-Universal
           path: dist/
