@@ -11,10 +11,10 @@ namespace JournalPaths
         bool enablePrismaUI = true;
         bool pauseGameOnOpen = true;
         std::uint32_t toggleScanCode = 0x42; // 기본값: F8 (DXScanCode 0x42)
-        bool requireCtrl = false;
-        bool requireAlt = true;
+bool requireCtrl = false;
+        bool requireAlt = false;
         bool requireShift = false;
-        std::string displayLabel = "Alt+F8";
+        std::string displayLabel = "F8";
     };
 
     std::filesystem::path GetPluginDirectory();
