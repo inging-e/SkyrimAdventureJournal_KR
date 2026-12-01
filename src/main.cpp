@@ -572,16 +572,16 @@ namespace
     // Compile-safe C++23 helpers for NG version resilience
     // --------------------------------------------------------
     template <class PlayerT, class FactionT>
-    int QueryFactionBounty(PlayerT* a_player, FactionT* a_fac, bool& a_supported)
+int SafeQueryCrimeGoldSEH(RE::PlayerCharacter* a_player, RE::TESFaction* a_fac, bool* a_supported)
     {
-        if constexpr (requires { a_player->GetCrimeGoldValue(a_fac); }) {
-            a_supported = true;
-            return static_cast<int>(a_player->GetCrimeGoldValue(a_fac));
-        } else if constexpr (requires { a_fac->GetCrimeGold(); }) {
-            a_supported = true;
-            return static_cast<int>(a_fac->GetCrimeGold());
-        } else {
-            a_supported = false;
+        if (!a_player || !a_fac || !a_supported) {
+            if (a_supported) *a_supported = false;
+            return 0;
+        }
+        __try {
+            return QueryFactionBounty(a_player, a_fac, *a_supported);
+        } __except (1) {
+            *a_supported = false;
             return 0;
         }
     }
@@ -1706,14 +1706,15 @@ namespace
         bool bountyUnknown = false;
         int validHoldCount = 0;
 
-        for (RE::FormID fid : kHoldCrimeFactionIDs) {
-            auto* fac = dataHandler->LookupForm<RE::TESFaction>(fid, "Skyrim.esm");
-            if (!fac) {
+for (RE::FormID fid : kHoldCrimeFactionIDs) {
+            auto* rawForm = RE::TESForm::LookupByID(fid);
+            if (!rawForm || rawForm->GetFormType() != RE::FormType::Faction) {
                 bountyUnknown = true;
                 continue;
             }
+            auto* fac = static_cast<RE::TESFaction*>(rawForm);
             bool supported = false;
-            int holdBounty = QueryFactionBounty(player, fac, supported);
+            int holdBounty = SafeQueryCrimeGoldSEH(player, fac, &supported);
             if (!supported) {
                 bountyUnknown = true;
                 break;
@@ -2352,14 +2353,12 @@ namespace
             }
             break;
 
-        case SKSE::MessagingInterface::kNewGame:
+case SKSE::MessagingInterface::kNewGame:
             CaptureSessionStart(true);
-            ExportJournalSnapshot("새 회차 시작");
             break;
 
         case SKSE::MessagingInterface::kPostLoadGame:
             CaptureSessionStart(false);
-            ExportJournalSnapshot("세이브 불러오기");
             break;
 
         case SKSE::MessagingInterface::kSaveGame:
