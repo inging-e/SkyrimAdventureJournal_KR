@@ -571,8 +571,22 @@ namespace
     // --------------------------------------------------------
     // Compile-safe C++23 helpers for NG version resilience
     // --------------------------------------------------------
-    template <class PlayerT, class FactionT>
-int SafeQueryCrimeGoldSEH(RE::PlayerCharacter* a_player, RE::TESFaction* a_fac, bool* a_supported)
+template <class PlayerT, class FactionT>
+    int QueryFactionBounty(PlayerT* a_player, FactionT* a_fac, bool& a_supported)
+    {
+        if constexpr (requires { a_player->GetCrimeGoldValue(a_fac); }) {
+            a_supported = true;
+            return static_cast<int>(a_player->GetCrimeGoldValue(a_fac));
+        } else if constexpr (requires { a_fac->GetCrimeGold(); }) {
+            a_supported = true;
+            return static_cast<int>(a_fac->GetCrimeGold());
+        } else {
+            a_supported = false;
+            return 0;
+        }
+    }
+
+    int SafeQueryCrimeGoldSEH(RE::PlayerCharacter* a_player, RE::TESFaction* a_fac, bool* a_supported)
     {
         if (!a_player || !a_fac || !a_supported) {
             if (a_supported) *a_supported = false;
@@ -585,7 +599,6 @@ int SafeQueryCrimeGoldSEH(RE::PlayerCharacter* a_player, RE::TESFaction* a_fac, 
             return 0;
         }
     }
-
     template <class CellT>
     bool IsCellOwnedByPlayer(CellT* a_cell, RE::TESNPC* a_playerBase, RE::FormID a_playerFactionId)
     {
