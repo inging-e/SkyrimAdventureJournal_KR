@@ -20,7 +20,7 @@ jobs:
       - name: Setup vcpkg and install dependencies
         shell: pwsh
         run: |
-          $vcpkgRoot =$env:VCPKG_INSTALLATION_ROOT
+          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
           if (-not $vcpkgRoot -or -not (Test-Path "$vcpkgRoot\vcpkg.exe")) {
             if (Test-Path "C:\vcpkg\vcpkg.exe") {
               $vcpkgRoot = "C:\vcpkg"
@@ -30,7 +30,7 @@ jobs:
               $vcpkgRoot = "C:\vcpkg"
             }
           }
-          "VCPKG_ROOT=$vcpkgRoot" \vert{} Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & "$vcpkgRoot\vcpkg.exe" install spdlog:x64-windows-static-md rapidcsv:x64-windows-static-md xbyak:x64-windows-static-md
 
       - name: Configure CMake (SE + AE Universal)
