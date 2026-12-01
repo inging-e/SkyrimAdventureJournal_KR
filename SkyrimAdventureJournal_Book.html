@@ -1,0 +1,4425 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>스카이림 모험 일기장 — 책자 v2.3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" crossorigin="anonymous"
+      href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=Song+Myung&display=swap" />
+
+<style>
+  :root {
+    --leather-dark: #251a13;
+    --leather-mid: #3a291d;
+    --leather-edge: #17100c;
+    --gold-brass: #b99352;
+    --gold-soft: #d5b476;
+    --parchment-bg: #efe3cb;
+    --parchment-light: #f6eedc;
+    --parchment-deep: #e2d1b1;
+    --ink-main: #2d2118;
+    --ink-sub: #5c4938;
+    --ink-muted: #7e6954;
+    --accent-crimson: #8b2626;
+    --accent-crimson-bright: #a63232;
+    --spread-w: 1180px;
+    --spread-h: 720px;
+    --font-serif: 'Gowun Batang', 'Batang', 'HCR Batang', Georgia, serif;
+    --font-title: 'Song Myung', 'Gowun Batang', 'Batang', serif;
+    --font-sans: 'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    background: radial-gradient(circle at 50% 25%, #2b221c 0%, #14100d 100%);
+    color: var(--ink-main);
+    font-family: var(--font-serif);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 16px 36px;
+    user-select: none;
+  }
+
+  /* 인게임(Prisma UI) 및 미리보기 모드 */
+  body.ingame-mode {
+    background: rgba(10, 8, 6, 0.62);
+    justify-content: center;
+    padding: 0;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+  body.ingame-mode .top-toolbar,
+  body.ingame-mode .bottom-hint-bar {
+    display: none !important;
+  }
+  body.ingame-mode.preview-only .ingame-exit-pill {
+    display: inline-block;
+  }
+
+  .ingame-exit-pill {
+    display: none;
+    position: fixed;
+    top: 14px;
+    right: 18px;
+    z-index: 999;
+    background: rgba(30, 22, 16, 0.92);
+    color: var(--gold-soft);
+    border: 1px solid var(--gold-brass);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  /* 해상도 자동 스케일링 래퍼 */
+  .scale-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transform-origin: center center;
+    transition: transform 0.12s ease-out;
+  }
+
+  /* ================= 상단 브라우저 컨트롤 바 ================= */
+  .top-toolbar {
+    width: 100%;
+    max-width: var(--spread-w);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: rgba(24, 18, 14, 0.9);
+    border: 1px solid rgba(185, 147, 82, 0.38);
+    border-radius: 10px;
+    padding: 9px 14px;
+    margin-bottom: 14px;
+    font-family: var(--font-sans);
+    color: #e8dcc8;
+  }
+
+  .toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .toolbar-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--gold-soft);
+    margin-right: 4px;
+  }
+
+  .btn {
+    display: inline-block;
+    background: #36281e;
+    color: #f3e6cf;
+    border: 1px solid rgba(185, 147, 82, 0.5);
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.25;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: #4b3728; border-color: var(--gold-soft); }
+  .btn-primary { background: #7c2424; border-color: #c26464; }
+  .btn-primary:hover { background: #962d2d; }
+  .btn-gold { background: #6c5124; border-color: var(--gold-soft); }
+  .btn-gold:hover { background: #84642e; }
+  .btn-teal { background: #26494c; border-color: #6ca8ad; }
+  .btn-teal:hover { background: #316064; }
+
+  .status-toast {
+    width: 100%;
+    font-size: 11.5px;
+    color: #c8b698;
+    padding-top: 2px;
+  }
+
+  /* ================= 책자 상단 가죽 책갈피 탭 ================= */
+  .book-stage {
+    position: relative;
+    width: var(--spread-w);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .bookmark-tabs {
+    width: calc(100% - 64px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 5px;
+    padding-left: 16px;
+    margin-bottom: -2px;
+    z-index: 5;
+  }
+
+  .tab-btn {
+    display: inline-block;
+    background: #3a2a1e;
+    color: #cdbba0;
+    border: 1px solid #6b5031;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    padding: 7px 13px 6px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .tab-btn:hover { background: #4e3929; color: #fff2db; }
+  .tab-btn.active {
+    background: var(--parchment-bg);
+    color: var(--ink-main);
+    border-color: var(--gold-brass);
+    padding-top: 9px;
+  }
+  .tab-btn .tab-count {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: rgba(45, 33, 24, 0.16);
+    font-size: 10px;
+    line-height: 1.3;
+    vertical-align: middle;
+  }
+  .tab-btn:not(.active) .tab-count {
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--gold-soft);
+  }
+
+  /* ================= 가죽 책 펼침(Spread) 본체 ================= */
+  .spread-wrapper {
+    position: relative;
+    width: var(--spread-w);
+    height: var(--spread-h);
+  }
+
+  .book-spread {
+    position: relative;
+    width: var(--spread-w);
+    height: var(--spread-h);
+    background: linear-gradient(135deg, #2d2017 0%, #1c130e 50%, #2b1e15 100%);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow:
+      0 22px 55px rgba(0, 0, 0, 0.72),
+      inset 0 0 0 2px #473323,
+      inset 0 0 18px rgba(0, 0, 0, 0.65);
+    display: flex;
+  }
+
+  .corner-brass {
+    position: absolute;
+    width: 26px;
+    height: 26px;
+    border-color: var(--gold-brass);
+    border-style: solid;
+    pointer-events: none;
+    z-index: 6;
+  }
+  .corner-tl { top: 8px; left: 8px; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+  .corner-tr { top: 8px; right: 8px; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+  .corner-bl { bottom: 8px; left: 8px; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+  .corner-br { bottom: 8px; right: 8px; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+
+  .ribbon-bookmark {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    margin-left: -13px;
+    width: 22px;
+    height: 54px;
+    background: linear-gradient(180deg, #9c2525 0%, #6f1515 100%);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.45);
+    z-index: 7;
+    pointer-events: none;
+  }
+
+  .parchment-book {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    background: var(--parchment-bg);
+    border-radius: 5px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px #8c704c, 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .spine-crease {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 44px;
+    margin-left: -22px;
+    background: linear-gradient(
+      90deg,
+      rgba(68, 46, 26, 0) 0%,
+      rgba(68, 46, 26, 0.16) 42%,
+      rgba(42, 27, 14, 0.34) 50%,
+      rgba(68, 46, 26, 0.16) 58%,
+      rgba(68, 46, 26, 0) 100%
+    );
+    pointer-events: none;
+    z-index: 4;
+  }
+
+  .page {
+    position: relative;
+    width: 50%;
+    height: 100%;
+    padding: 20px 26px 30px 26px;
+    background:
+      radial-gradient(ellipse at 20% 15%, rgba(255, 250, 236, 0.45) 0%, transparent 60%),
+      radial-gradient(ellipse at 85% 90%, rgba(168, 134, 88, 0.16) 0%, transparent 55%),
+      var(--parchment-bg);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .page-left {
+    padding-right: 30px;
+    border-right: 1px solid rgba(116, 86, 52, 0.22);
+  }
+  .page-right {
+    padding-left: 30px;
+  }
+
+  .page-footer-num {
+    position: absolute;
+    bottom: 9px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    color: var(--ink-muted);
+    letter-spacing: 0.5px;
+  }
+  .page-left .page-footer-num { left: 26px; }
+  .page-right .page-footer-num { right: 26px; }
+
+  /* ================= 공통 배지 & 헤더 ================= */
+  .section-pill {
+    display: inline-block;
+    background: #35271d;
+    color: #f6ead4;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    padding: 4px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.3px;
+    vertical-align: middle;
+  }
+
+  .page-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 7px;
+    margin-bottom: 9px;
+    border-bottom: 1.5px solid rgba(120, 92, 60, 0.35);
+    flex-shrink: 0;
+  }
+
+  .header-note {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    line-height: 1.3;
+  }
+
+  .badge {
+    display: inline-block;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    padding: 2.5px 7px;
+    border-radius: 4px;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .badge-gold { background: #e8cfa0; color: #5b3b09; border: 1px solid #c5a264; }
+  .badge-muted { background: #dfd3bf; color: #5c4938; border: 1px solid #c2b299; }
+  .badge-crimson { background: #e6c6c2; color: #781f1f; border: 1px solid #c78b84; }
+  .badge-green { background: #cde0cb; color: #244a24; border: 1px solid #96b893; }
+  .badge-blue { background: #cddae6; color: #203d59; border: 1px solid #95aec4; }
+  .badge-plum { background: #dcd0e6; color: #462661; border: 1px solid #b19bc4; }
+  .badge-warn { background: #e6d5b8; color: #78480c; border: 1px dashed #b88746; }
+  .badge-clickable {
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    transition: transform 0.1s, filter 0.12s;
+  }
+  .badge-clickable:hover {
+    filter: brightness(0.95);
+    transform: translateY(-1px);
+  }
+
+  /* ================= 1장 왼쪽: 기본 정보 + 장비 + 동행·축복 + 여정 지표 6칸 ================= */
+  .journal-main-title {
+    font-family: var(--font-title);
+    font-size: 23px;
+    color: var(--ink-main);
+    line-height: 1.2;
+    margin-bottom: 2px;
+  }
+  .journal-sub-date {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    color: var(--accent-crimson);
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .day-stamp-box {
+    display: inline-block;
+    border: 1.5px solid #9d7f55;
+    background: rgba(255, 250, 238, 0.65);
+    padding: 4px 10px;
+    border-radius: 5px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-main);
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .profile-top-grid {
+    display: flex;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+
+  .portrait-polaroid {
+    width: 170px;
+    flex-shrink: 0;
+    background: #fcf7eb;
+    border: 1px solid #c7b494;
+    border-radius: 4px;
+    padding: 6px 6px 8px;
+    box-shadow: 0 4px 10px rgba(55, 38, 22, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-self: flex-start;
+  }
+
+  .portrait-frame {
+    width: 100%;
+    height: 170px;
+    background: linear-gradient(180deg, #dfd0b4 0%, #c8b28d 100%);
+    border: 1px solid #a8906b;
+    border-radius: 2px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: #5a442c;
+    position: relative;
+  }
+  .portrait-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .portrait-placeholder-label { font-family: var(--font-sans); font-size: 11px; font-weight: 700; line-height: 1.4; padding: 0 8px; }
+  .portrait-placeholder-sub { font-family: var(--font-sans); font-size: 9.5px; color: #775d42; margin-top: 4px; line-height: 1.35; }
+  .portrait-caption-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 5px;
+    padding: 0 2px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    color: var(--ink-sub);
+    line-height: 1.2;
+  }
+
+  .profile-info-col {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .info-row {
+    display: flex;
+    align-items: baseline;
+    border-bottom: 1px dashed rgba(126, 100, 68, 0.35);
+    padding-bottom: 3.5px;
+  }
+  .info-label {
+    width: 56px;
+    flex-shrink: 0;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    line-height: 1.25;
+  }
+  .info-value {
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-main);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .title-box {
+    background: rgba(255, 250, 238, 0.72);
+    border: 1px solid rgba(168, 134, 88, 0.48);
+    border-radius: 6px;
+    padding: 6px 9px;
+  }
+  .title-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 2px;
+  }
+  .title-box-label { font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; color: var(--ink-muted); }
+  .character-epithet { font-family: var(--font-title); font-size: 15px; color: var(--accent-crimson); line-height: 1.26; }
+
+  .gear-stats-panel {
+    margin-top: 9px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-height: 0;
+  }
+
+  .combat-stats-strip {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .stat-chip {
+    background: rgba(252, 246, 233, 0.84);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 5px;
+    padding: 4.5px 3px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .stat-chip-label { font-family: var(--font-sans); font-size: 9px; font-weight: 700; color: var(--ink-muted); line-height: 1.2; }
+  .stat-chip-val { font-family: var(--font-sans); font-size: 12px; font-weight: 700; color: var(--ink-main); line-height: 1.2; }
+  .stat-chip.accent-red .stat-chip-val { color: #8b2626; }
+  .stat-chip.accent-blue .stat-chip-val { color: #244b73; }
+  .stat-chip.accent-green .stat-chip-val { color: #2a5a2a; }
+
+  .equipment-box {
+    background: rgba(252, 247, 236, 0.8);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 6px;
+    padding: 7px 10px;
+    flex-shrink: 0;
+  }
+  .equipment-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 4px;
+    margin-bottom: 5px;
+    border-bottom: 1px dashed rgba(126, 100, 68, 0.35);
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-sub);
+    line-height: 1.2;
+  }
+  .equipment-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 3.5px 10px;
+  }
+  .equip-item { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .equip-slot { width: 38px; flex-shrink: 0; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; color: var(--ink-muted); line-height: 1.25; }
+  .equip-name {
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-main);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .equip-name.empty { color: #9e8a72; font-weight: 400; }
+
+  .blessings-box {
+    background: rgba(246, 237, 219, 0.82);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 6px;
+    padding: 6px 10px;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 4.5px 10px;
+    flex-shrink: 0;
+  }
+  .blessing-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .blessing-label { flex-shrink: 0; font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; color: var(--accent-crimson); line-height: 1.25; }
+  .blessing-val {
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--ink-main);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .blessing-val.muted { color: var(--ink-muted); }
+
+  /* 여정 요약 지표 6칸 (발견 / 모험 / 용 / 골드 / 현상금 / 입양) */
+  .journey-kpi-strip {
+    margin-top: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .kpi-card {
+    background: rgba(58, 43, 32, 0.08);
+    border: 1px solid rgba(154, 124, 82, 0.46);
+    border-radius: 5px;
+    padding: 5px 6px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .kpi-label { font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
+  .kpi-val { font-family: var(--font-sans); font-size: 11.5px; font-weight: 700; color: var(--ink-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-val.gold { color: #8c5a08; }
+  .kpi-val.crimson { color: var(--accent-crimson); }
+  .kpi-val.unknown { color: #8b6a3e; font-size: 10.5px; }
+
+  /* ================= 1장 오른쪽: 18개 스킬 + 보유 주택(바닐라/DLC/CC) + 이명 해설 ================= */
+ /* 수정 코드 */
+  .skills-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5.5px 16px;
+    margin-top: 1px;
+    margin-bottom: 7px;
+    flex-shrink: 0;
+  }
+
+  .skill-item { display: flex; flex-direction: column; gap: 3px; }
+  .skill-top { display: flex; align-items: baseline; justify-content: space-between; }
+  .skill-name { font-family: var(--font-sans); font-size: 11px; font-weight: 700; color: var(--ink-main); line-height: 1.2; }
+  .skill-item.is-top .skill-name { color: var(--accent-crimson); }
+  .skill-val { font-family: var(--font-sans); font-size: 11px; font-weight: 700; color: var(--ink-sub); line-height: 1.2; }
+  .skill-item.is-top .skill-val { color: var(--accent-crimson); }
+  .skill-item.is-over100 .skill-val { color: #9a6507; }
+  .over-tag {
+    display: inline-block;
+    font-size: 8.5px;
+    background: #e9c97b;
+    color: #5b3804;
+    border-radius: 3px;
+    padding: 0 3.5px;
+    margin-right: 3px;
+    vertical-align: middle;
+  }
+  .skill-track {
+    position: relative;
+    width: 100%;
+    height: 6.5px;
+    background: rgba(114, 88, 56, 0.22);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .skill-fill {
+    position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, #6e5237 0%, #4b3522 100%);
+  }
+  .skill-item.is-top .skill-fill { background: linear-gradient(90deg, #b84437 0%, #862020 100%); }
+  .skill-fill-over {
+    position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, #e5b94c 0%, #c48414 100%);
+    box-shadow: 0 0 5px rgba(218, 165, 32, 0.55);
+  }
+  .skill-item.is-master255 .skill-val { color: #7a1c1c; }
+  .master-tag {
+    display: inline-block;
+    font-size: 8.5px;
+    background: linear-gradient(135deg, #8b1e1e 0%, #c48a24 100%);
+    color: #fff6e0;
+    border-radius: 3px;
+    padding: 0 4px;
+    margin-right: 3px;
+    vertical-align: middle;
+  }
+  .skill-fill-master {
+    position: absolute; top: 0; left: 0; height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, #a62626 0%, #e0a732 55%, #f5d882 100%);
+    box-shadow: 0 0 6px rgba(175, 42, 42, 0.5);
+  }
+  /* 보유 주택 패널 (바닐라 5 + 하스파이어 3 + 드래곤본 1 + CC 8) */
+  /* 수정 코드 */
+  .housing-box {
+    background: rgba(252, 247, 236, 0.8);
+    border: 1px solid rgba(154, 124, 82, 0.44);
+    border-radius: 6px;
+    padding: 6px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 7px;
+    flex-shrink: 0;
+  }
+  .housing-box-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed rgba(126, 100, 68, 0.35);
+    font-family: var(--font-sans);
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-sub);
+  }
+  .housing-sublabel {
+    font-family: var(--font-sans);
+    font-size: 9px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    margin-top: 1px;
+  }
+  .housing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .housing-grid.cc-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .house-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    padding: 2.5px 5.5px;
+    border-radius: 4px;
+    font-family: var(--font-sans);
+    font-size: 9.5px;
+    line-height: 1.25;
+    border: 1px solid transparent;
+    min-width: 0;
+  }
+  .house-chip-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .house-chip-st {
+    flex-shrink: 0;
+    font-size: 8.5px;
+    font-weight: 700;
+  }
+  .house-chip.owned {
+    background: #f0dfb8;
+    border-color: #b78d43;
+    color: #4d3006;
+    font-weight: 700;
+  }
+  .house-chip.unowned {
+    background: rgba(226, 213, 190, 0.55);
+    border-color: rgba(168, 146, 114, 0.45);
+    color: #7c6953;
+  }
+  .house-chip.unknown {
+    background: rgba(218, 206, 186, 0.35);
+    border: 1px dashed rgba(154, 128, 94, 0.55);
+    color: #8f7b64;
+  }
+
+  .epithet-lore-box {
+    margin-top: auto;
+    background: rgba(252, 246, 233, 0.84);
+    border: 1px solid rgba(168, 134, 88, 0.45);
+    border-left: 4px solid var(--accent-crimson);
+    border-radius: 6px;
+    padding: 7px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .epithet-lore-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .epithet-lore-title { font-family: var(--font-title); font-size: 14.5px; color: var(--accent-crimson); line-height: 1.25; }
+  .epithet-lore-tag { font-family: var(--font-sans); font-size: 10px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
+  .epithet-lore-body {
+    font-family: var(--font-serif);
+    font-size: 12px;
+    color: var(--ink-sub);
+    line-height: 1.5;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* ================= 2장~: 세력 관계 (5칸 대칭 + 대사 글자수 안전 클램프) ================= */
+  .faction-list { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+
+  .faction-card {
+    background: rgba(252, 246, 233, 0.82);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 6px;
+    padding: 7.5px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+  }
+  .faction-card.has-collection {
+    background: rgba(255, 250, 238, 0.92);
+    border-color: rgba(185, 147, 82, 0.68);
+    padding: 8px 11px;
+  }
+  .faction-card.notice-slot {
+    background: rgba(240, 229, 206, 0.55);
+    border: 1.5px dashed rgba(154, 124, 82, 0.55);
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    min-height: 70px;
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+
+  .faction-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .faction-title-wrap { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .faction-emblem {
+    display: inline-block; width: 20px; height: 20px; border-radius: 50%;
+    background: #3d2c1e; color: #f3dfb5; text-align: center;
+    font-family: var(--font-sans); font-size: 10.5px; font-weight: 700; line-height: 20px; flex-shrink: 0;
+  }
+  .faction-name {
+    font-family: var(--font-sans); font-size: 12.5px; font-weight: 700; color: var(--ink-main);
+    line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .collection-box {
+    background: rgba(235, 220, 190, 0.62);
+    border: 1px solid rgba(168, 134, 88, 0.35);
+    border-radius: 4px;
+    padding: 3.5px 7px;
+  }
+  .collection-row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 2.5px; font-family: var(--font-sans); font-size: 10px; line-height: 1.2;
+  }
+  .collection-label { color: var(--ink-sub); font-weight: 700; }
+  .collection-nums { color: var(--accent-crimson); font-weight: 700; }
+  .collection-track { width: 100%; height: 5px; background: rgba(90, 68, 42, 0.2); border-radius: 3px; overflow: hidden; }
+  .collection-fill { height: 100%; background: linear-gradient(90deg, #b88b3b 0%, #8b2626 100%); border-radius: 3px; }
+
+  .faction-comment {
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    color: var(--ink-sub);
+    line-height: 1.38;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
+
+  /* ================= 3장: 새로 발견한 장소 + 탐험가 여정 일지 ================= */
+/* 수정 코드 */
+  .visited-panel {
+    background: rgba(252, 247, 236, 0.82);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 8px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+    max-height: 310px;
+    overflow: hidden;
+  }
+
+  .featured-loc-banner {
+    background: rgba(235, 220, 190, 0.58);
+    border: 1px solid rgba(185, 147, 82, 0.55);
+    border-radius: 6px;
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .featured-loc-kicker { font-family: var(--font-sans); font-size: 10px; font-weight: 700; color: var(--ink-muted); margin-bottom: 2px; }
+  .featured-loc-name { font-family: var(--font-title); font-size: 18px; color: var(--ink-main); line-height: 1.25; }
+
+  .visited-subhead {
+    font-family: var(--font-sans); font-size: 11px; font-weight: 700; color: var(--ink-sub);
+    padding-bottom: 4px; border-bottom: 1px dashed rgba(126, 100, 68, 0.35);
+  }
+  .session-locs-list { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .loc-chip {
+    display: inline-block; background: #fcf6e8; border: 1px solid #bda279; border-radius: 5px;
+    padding: 4.5px 9px; font-family: var(--font-sans); font-size: 11px; font-weight: 500; color: var(--ink-main);
+  }
+  .loc-chip.is-featured { background: #f3e2be; border-color: #a67c3b; font-weight: 700; }
+
+/* 수정 코드 */
+  .memo-card {
+    flex: 1;
+    min-height: 168px;
+    overflow: hidden;
+    background: rgba(252, 247, 236, 0.84);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-left: 4px solid var(--gold-brass);
+    border-radius: 8px;
+    padding: 12px 15px;
+    display: flex;
+    flex-direction: column;
+  }
+  .memo-title {
+    font-family: var(--font-sans); font-size: 11.5px; font-weight: 700; color: var(--ink-muted);
+    padding-bottom: 5px; margin-bottom: 7px; border-bottom: 1px dashed rgba(126, 100, 68, 0.35);
+    flex-shrink: 0;
+  }
+  .memo-body {
+    font-family: var(--font-serif); font-size: 13px; color: var(--ink-main); line-height: 1.66; flex: 1;
+    overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical;
+  }
+  .memo-sign { margin-top: 8px; text-align: right; font-family: var(--font-sans); font-size: 10.5px; color: var(--ink-muted); }
+
+  .diary-sheet {
+    flex: 1;
+    background: rgba(253, 248, 237, 0.86);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 8px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .diary-headline {
+    font-family: var(--font-title); font-size: 17.5px; color: var(--accent-crimson);
+    padding-bottom: 7px; border-bottom: 1px dashed rgba(126, 100, 68, 0.38); line-height: 1.3;
+  }
+  .diary-paragraphs {
+    flex: 1; display: flex; flex-direction: column; gap: 10px;
+    font-family: var(--font-serif); font-size: 13.2px; color: var(--ink-main); line-height: 1.76; text-indent: 0.6em;
+  }
+  .diary-footer {
+    margin-top: auto; padding-top: 8px; border-top: 1px dashed rgba(126, 100, 68, 0.35);
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--font-sans); font-size: 10px; color: var(--ink-muted);
+  }
+
+  /* ================= 4장~: 모험 일지 (동적 증식 지원) ================= */
+  .adv-card {
+    background: rgba(252, 247, 236, 0.82);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-radius: 7px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .adv-card-head {
+    background: #3a2b20; color: #f6ebd5; padding: 7px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .adv-card-head.daedric { background: #5a2222; }
+  .adv-card-head.side { background: #2c4356; }
+  .adv-card-head.misc { background: #464e39; }
+
+  .adv-head-title { font-family: var(--font-sans); font-size: 12px; font-weight: 700; line-height: 1.25; }
+  .adv-head-stat { font-family: var(--font-sans); font-size: 10.5px; color: #e9d7b6; line-height: 1.25; }
+  .adv-card-body { padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .quest-block { padding-bottom: 4px; border-bottom: 1px dotted rgba(126, 100, 68, 0.25); }
+  .quest-block:last-child { padding-bottom: 0; border-bottom: none; }
+  .quest-name { font-family: var(--font-sans); font-size: 12px; font-weight: 700; color: var(--ink-main); line-height: 1.3; }
+  .quest-obj {
+    font-family: var(--font-sans); font-size: 11px; color: var(--ink-sub); line-height: 1.38; padding-left: 9px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .quest-obj.done { color: var(--ink-muted); text-decoration: line-through; }
+  .adv-mini-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 5px;
+    border-top: 1px dashed rgba(126, 100, 68, 0.3); font-family: var(--font-sans);
+    font-size: 10.5px; color: var(--ink-sub); line-height: 1.4;
+  }
+  .adv-mini-label { font-weight: 700; color: var(--ink-muted); margin-bottom: 2px; }
+
+  .closing-footer {
+    margin-top: auto; padding-top: 9px; border-top: 1.5px solid rgba(120, 92, 60, 0.35);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .closing-quote { font-family: var(--font-serif); font-size: 12.6px; font-style: italic; color: var(--ink-main); line-height: 1.48; }
+  .wax-seal {
+    width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #b73b3b 0%, #7d1a1a 70%, #591010 100%);
+    border: 2px solid #9e3131;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35), inset 0 0 8px rgba(255, 190, 190, 0.25);
+    color: #f6dcb8; font-family: var(--font-sans); font-size: 10.5px; font-weight: 700;
+    text-align: center; line-height: 48px;
+  }
+
+  /* ================= 공용 필터 바 (도전과제 & 연대기) ================= */
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 8px;
+    padding: 5px 7px;
+    background: rgba(235, 221, 194, 0.72);
+    border: 1px solid rgba(154, 124, 82, 0.38);
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .filter-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .filter-btn {
+    background: rgba(255, 250, 238, 0.75);
+    color: var(--ink-sub);
+    border: 1px solid rgba(154, 124, 82, 0.45);
+    border-radius: 4px;
+    padding: 2.5px 7.5px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: background 0.12s, color 0.12s;
+  }
+  .filter-btn:hover { background: #f2e1bc; color: var(--ink-main); }
+  .filter-btn.active {
+    background: #3b2a1d;
+    color: #f8ecd5;
+    border-color: #3b2a1d;
+  }
+  .filter-btn.sub-sort.active {
+    background: #7c2424;
+    border-color: #7c2424;
+    color: #fff2db;
+  }
+
+  /* ================= 5장~: 전설의 도전 (페이지당 6칸 컴팩트 + 실패 사유 + 수동 토글) ================= */
+  .ach-list { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+
+  .ach-card {
+    background: rgba(252, 247, 236, 0.84);
+    border: 1px solid rgba(154, 124, 82, 0.42);
+    border-left: 3.5px solid #7d5a34;
+    border-radius: 6px;
+    padding: 6.5px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+  }
+  .ach-card.done {
+    background: rgba(248, 240, 214, 0.92);
+    border-color: rgba(185, 147, 82, 0.72);
+    border-left-color: #b67d1b;
+  }
+  .ach-card.failed {
+    background: rgba(246, 228, 224, 0.88);
+    border-color: rgba(168, 86, 78, 0.65);
+    border-left-color: #9c2424;
+  }
+  .ach-card.unknown {
+    background: rgba(235, 226, 209, 0.68);
+    border: 1px dashed rgba(140, 118, 88, 0.58);
+    border-left: 3.5px dashed #8c704c;
+  }
+
+  .ach-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .ach-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ach-icon {
+    display: inline-block; width: 18px; height: 18px; border-radius: 50%;
+    background: #3d2c1e; color: #f2daaa; text-align: center;
+    font-size: 10px; line-height: 18px; flex-shrink: 0;
+  }
+  .ach-card.done .ach-icon { background: #9c6b16; color: #fff7e2; }
+  .ach-card.failed .ach-icon { background: #8c2323; color: #ffe4e0; }
+  .ach-title {
+    font-family: var(--font-sans); font-size: 11.5px; font-weight: 700; color: var(--ink-main);
+    line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .ach-cat-tag {
+    font-family: var(--font-sans); font-size: 9px; color: var(--ink-muted);
+    background: rgba(120, 92, 60, 0.12); padding: 1px 4.5px; border-radius: 3px; flex-shrink: 0;
+  }
+  .ach-progress-row { display: flex; align-items: center; gap: 7px; }
+  .ach-track { flex: 1; height: 5px; background: rgba(90, 68, 42, 0.2); border-radius: 3px; overflow: hidden; }
+  .ach-fill { height: 100%; background: linear-gradient(90deg, #8b2626 0%, #c08a2b 100%); border-radius: 3px; }
+  .ach-card.done .ach-fill { background: linear-gradient(90deg, #c7932a 0%, #e0b24a 100%); }
+  .ach-ratio { font-family: var(--font-sans); font-size: 9.5px; font-weight: 700; color: var(--accent-crimson); white-space: nowrap; }
+  .ach-card.done .ach-ratio { color: #7e5307; }
+
+  .ach-hint {
+    font-family: var(--font-serif);
+    font-size: 11px;
+    color: var(--ink-sub);
+    line-height: 1.38;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .ach-fail-reason {
+    font-family: var(--font-serif);
+    font-size: 10.6px;
+    color: #7d1d1d;
+    line-height: 1.35;
+    background: rgba(156, 36, 36, 0.08);
+    padding: 2.5px 6px;
+    border-radius: 4px;
+  }
+
+  /* ================= 6장~: 여정의 발자취 (무한 증식 + 5종 필터 + 계층 타이포) ================= */
+  .chronicle-list { display: flex; flex-direction: column; gap: 5.5px; flex: 1; }
+  .chronicle-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5.5px 9px;
+    background: rgba(252, 247, 236, 0.78);
+    border: 1px solid rgba(154, 124, 82, 0.34);
+    border-radius: 5px;
+    line-height: 1.3;
+    min-width: 0;
+  }
+  .chronicle-kind {
+    display: inline-block; width: 38px; text-align: center; flex-shrink: 0;
+    font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
+    line-height: 1.25; padding: 2px 4px; border-radius: 4px;
+  }
+  .chronicle-kind.location { background: #d5e2ce; color: #264924; }
+  .chronicle-kind.adventure { background: #ead3a8; color: #5f3d0b; }
+  .chronicle-kind.milestone { background: #e6c6c2; color: #781f1f; }
+
+  .chronicle-date {
+    font-family: var(--font-sans); font-size: 9.8px; color: var(--ink-muted);
+    white-space: nowrap; flex-shrink: 0;
+  }
+/* 수정 코드 */
+  .chronicle-row.is-accepted {
+    align-items: flex-start;
+    padding: 5px 9px;
+  }
+  .chronicle-row.is-accepted .chronicle-date {
+    margin-top: 2px;
+  }
+  .chronicle-inline {
+    flex: 1; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: var(--font-serif); font-size: 12px; color: var(--ink-main);
+  }
+  .chronicle-stack {
+    flex: 1; min-width: 0;
+    display: flex; flex-direction: column; gap: 1.5px;
+  }
+  .chronicle-stack .chronicle-title {
+    font-family: var(--font-serif); font-size: 12px; line-height: 1.28;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chronicle-stack .chronicle-detail {
+    font-size: 10.2px; line-height: 1.26;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chronicle-title {
+    font-weight: 700; color: var(--ink-main);
+  }
+  .chronicle-sep {
+    color: var(--gold-brass); font-size: 9px; margin: 0 5px;
+  }
+  .chronicle-detail {
+    font-family: var(--font-sans); font-size: 10.2px; color: var(--ink-sub); font-weight: 400;
+  }
+  .chronicle-source {
+    color: var(--accent-crimson); font-size: 9.8px; font-weight: 500;
+  }
+  /* ================= 좌우 책 넘김 클릭 존 & 하단 네비 ================= */
+  .nav-edge {
+    position: absolute; top: 24px; bottom: 24px; width: 44px; z-index: 10;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .nav-edge:hover { opacity: 1; }
+  .nav-edge-left { left: -10px; }
+  .nav-edge-right { right: -10px; }
+  .nav-edge-arrow {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(25, 18, 13, 0.85); border: 1px solid var(--gold-brass); color: var(--gold-soft);
+    font-family: var(--font-sans); font-size: 16px; font-weight: 700; text-align: center; line-height: 32px;
+  }
+  .nav-edge.disabled { display: none; }
+
+  .bottom-hint-bar {
+    width: var(--spread-w);
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    color: #c2b095;
+  }
+
+  .drop-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(18, 13, 9, 0.84);
+    border: 4px dashed var(--gold-soft); z-index: 1000;
+    align-items: center; justify-content: center; color: var(--gold-soft);
+    font-family: var(--font-sans); font-size: 20px; font-weight: 700;
+  }
+  .drop-overlay.visible { display: flex; }
+
+  /* ================= 모험 호외 (1장 세로 포스터 미리보기 & 고화질 JPG) ================= */
+  .poster-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    background: rgba(12, 9, 7, 0.88);
+    flex-direction: column;
+    align-items: center;
+    padding: 14px;
+    overflow: hidden;
+  }
+  .poster-modal.open { display: flex; }
+
+  .poster-modal-bar {
+    width: 100%;
+    max-width: 1240px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #231913;
+    border: 1px solid var(--gold-brass);
+    border-radius: 8px;
+    padding: 9px 14px;
+    margin-bottom: 12px;
+    color: #f3e6cf;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+  }
+
+  .poster-scroll {
+    flex: 1;
+    width: 100%;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    padding-bottom: 24px;
+  }
+
+  .poster-sheet {
+    width: 1240px;
+    min-height: 1680px;
+    height: auto;
+    background:
+      radial-gradient(ellipse at 18% 12%, rgba(255, 251, 240, 0.55) 0%, transparent 55%),
+      radial-gradient(ellipse at 85% 88%, rgba(154, 118, 72, 0.22) 0%, transparent 55%),
+      linear-gradient(180deg, #efe2c8 0%, #e7d5b4 50%, #ecdcc0 100%);
+    border: 14px solid #2b1e15;
+    box-shadow:
+      0 20px 60px rgba(0, 0, 0, 0.78),
+      inset 0 0 0 2px #b68e4d,
+      inset 0 0 32px rgba(96, 67, 36, 0.28);
+    padding: 34px 38px 36px;
+    color: var(--ink-main);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    position: relative;
+  }
+
+  .poster-top-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: 2.5px double #7c5e3a;
+    padding-bottom: 14px;
+    gap: 16px;
+  }
+  .poster-main-title {
+    font-family: var(--font-title);
+    font-size: 42px;
+    color: #2c1d13;
+    line-height: 1.15;
+    letter-spacing: 0.5px;
+  }
+  .poster-subtitle {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--accent-crimson);
+    margin-top: 5px;
+  }
+  .poster-stamp-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .poster-day-pill {
+    background: #35261b;
+    color: #f6e7cb;
+    border: 2px solid var(--gold-brass);
+    border-radius: 6px;
+    padding: 8px 16px;
+    font-family: var(--font-sans);
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .poster-quote-bubble {
+    background: rgba(255, 250, 239, 0.85);
+    border: 1.5px dashed #a48252;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-family: var(--font-serif);
+    font-size: 14px;
+    color: var(--ink-sub);
+    max-width: 340px;
+    line-height: 1.4;
+  }
+
+  .poster-body-grid {
+    display: grid;
+    grid-template-columns: 440px 1fr;
+    gap: 24px;
+    flex: 1;
+  }
+  .poster-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .poster-card {
+    background: rgba(253, 248, 237, 0.84);
+    border: 1.5px solid rgba(146, 114, 72, 0.48);
+    border-radius: 8px;
+    padding: 15px 17px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .poster-card-title {
+    display: inline-block;
+    align-self: flex-start;
+    background: #35271d;
+    color: #f7ebd4;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 12px;
+    border-radius: 4px;
+    margin-bottom: 2px;
+  }
+  .poster-portrait-wrap {
+    background: #fdf9ef;
+    border: 1.5px solid #bda47c;
+    border-radius: 6px;
+    padding: 10px 10px 14px;
+    box-shadow: 0 5px 14px rgba(56, 38, 22, 0.16);
+    transform: rotate(-0.8deg);
+  }
+  .poster-portrait-img {
+    width: 100%;
+    height: 330px;
+    background: linear-gradient(180deg, #dfd0b4 0%, #c8b28d 100%);
+    border: 1px solid #a8906b;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #5a442c;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .poster-portrait-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .poster-portrait-cap {
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--font-title);
+    font-size: 18px;
+    color: var(--ink-main);
+    padding: 0 4px;
+  }
+
+  .poster-skills-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px 14px;
+  }
+  .poster-skill-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+  }
+  .poster-skill-top { display: flex; justify-content: space-between; font-weight: 700; }
+  .poster-skill-bar { height: 5px; background: rgba(114, 88, 56, 0.22); border-radius: 3px; overflow: hidden; }
+  .poster-skill-fill { height: 100%; background: #5a4129; }
+  .poster-skill-row.top .poster-skill-fill { background: #962828; }
+  .poster-skill-row.over .poster-skill-fill { background: #cf921c; }
+
+  .poster-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .poster-kpi-box {
+    background: rgba(236, 222, 195, 0.65);
+    border: 1px solid rgba(154, 124, 82, 0.45);
+    border-radius: 6px;
+    padding: 7px 9px;
+    text-align: center;
+  }
+  .poster-kpi-box .k-l { font-family: var(--font-sans); font-size: 10.5px; color: var(--ink-muted); font-weight: 700; }
+.poster-kpi-box .k-v { font-family: var(--font-sans); font-size: 14px; color: var(--ink-main); font-weight: 700; margin-top: 2px; }
+
+  /* 장비 · 전투 · 동행 (PPT 시안 기준 2열 정렬) */
+  .poster-equip-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+    margin-top: 4px;
+  }
+  .poster-equip-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .poster-equip-slot {
+    flex-shrink: 0;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink-main);
+    line-height: 1.35;
+  }
+  .poster-equip-name {
+    font-family: var(--font-serif);
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--ink-sub);
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .poster-equip-name.empty { color: #9e8a72; }
+
+  .poster-meta-list {
+    margin-top: 16px;
+    padding-top: 8px;
+    /* 점선 구분선이 필요하면 아래 줄 주석 해제 */
+    /* border-top: 1px dashed rgba(126, 100, 68, 0.25); */
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 11px;
+    color: var(--ink-sub);
+    line-height: 1.35;
+  }
+  .poster-meta-row-full {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .poster-meta-row-2col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+  }
+  .poster-meta-cell {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+  .poster-meta-label {
+    flex-shrink: 0;
+    font-weight: 700;
+    color: var(--ink-main);
+  }
+  .poster-meta-val {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-serif);
+    font-size: 11.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 진행 중인 모험들 (PPT 시안 기준: 테두리 없는 깔끔한 2열 정렬) */
+  .poster-quest-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin-top: 3px;
+  }
+  .poster-quest-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+  .poster-quest-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+    min-width: 0;
+  }
+  .poster-quest-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+  }
+  .poster-quest-name {
+    font-family: var(--font-serif);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink-main);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .poster-quest-obj {
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    color: var(--ink-sub);
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .poster-quest-obj.done {
+    color: #8d7a64;
+    text-decoration: line-through;
+  }
+  .poster-misc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 18px;
+  }
+
+  .poster-footer {
+    margin-top: auto;
+    border-top: 2px double #7c5e3a;
+    padding-top: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .poster-footer-quote {
+    font-family: var(--font-title);
+    font-size: 20px;
+    color: var(--ink-main);
+    line-height: 1.4;
+  }
+</style>
+</head>
+
+<body>
+
+<button class="ingame-exit-pill" onclick="exitPreviewMode()">브라우저 도구 열기 (ESC)</button>
+
+<!-- 상단 툴바 -->
+<div class="top-toolbar">
+  <div class="toolbar-group">
+    <span class="toolbar-title">📖 스카이림 모험 일기장 v2.3</span>
+    <label class="btn" title="DLL이 생성한 *_journal_data.json 또는 제미나이 JSON 불러오기">
+      📂 JSON 불러오기
+      <input type="file" id="jsonFileInput" accept=".json,.txt" style="display:none" />
+    </label>
+    <label class="btn" title="1장 캐릭터 초상화 넣기 (자동 압축 및 브라우저 기억)">
+      🖼️ 초상화 넣기
+      <input type="file" id="portraitFileInput" accept="image/*" style="display:none" />
+    </label>
+    <button class="btn btn-teal" onclick="saveEmbeddedHtml()" title="현재 초상화를 HTML 파일 안에 영구 박제하여 새 파일로 저장">
+      💾 초상화 박힌 HTML 저장
+    </button>
+    <button class="btn" onclick="togglePreviewIngame(true)">🎮 인게임 미리보기</button>
+  </div>
+  <div class="toolbar-group">
+    <button class="btn btn-gold" onclick="exportCurrentSpreadJpg()">📸 현재 펼침 JPG</button>
+    <button class="btn btn-primary" onclick="openPosterModal()">📜 모험 호외 1장 JPG</button>
+  </div>
+  <div class="status-toast" id="statusToast">준비 완료 (JSON 파일을 화면에 드래그해도 열립니다)</div>
+</div>
+
+<!-- 해상도 자동 스케일링 무대 -->
+<div class="scale-stage" id="scaleStage">
+  <div class="book-stage">
+    <div class="bookmark-tabs" id="bookmarkTabs"></div>
+
+    <div class="spread-wrapper" id="spreadWrapper">
+      <div class="nav-edge nav-edge-left" id="navPrev" onclick="goSpread(-1)">
+        <div class="nav-edge-arrow">◀</div>
+      </div>
+      <div class="nav-edge nav-edge-right" id="navNext" onclick="goSpread(1)">
+        <div class="nav-edge-arrow">▶</div>
+      </div>
+
+      <div id="activeSpreadMount"></div>
+    </div>
+
+    <div class="bottom-hint-bar">
+      <div>
+        <button class="btn" onclick="goSpread(-1)">◀ 이전 장 (A / ←)</button>
+        <button class="btn" onclick="goSpread(1)" style="margin-left:6px">다음 장 (D / →) ▶</button>
+      </div>
+      <div id="spreadCounterText">1 / 1 펼침</div>
+      <div>양쪽 가장자리 클릭 · 화살표/A·D 키로 책장 넘기기</div>
+    </div>
+  </div>
+</div>
+
+<!-- 드래그앤드롭 안내 -->
+<div class="drop-overlay" id="dropOverlay">여기에 _journal_data.json 또는 제미나이 JSON 파일을 놓으세요!</div>
+
+<!-- 모험 호외 (1장 세로 포스터 미리보기 모달) -->
+<div class="poster-modal" id="posterModal">
+  <div class="poster-modal-bar">
+    <div><strong>📜 스카이림 모험 호외 (1장 요약 포스터)</strong> · 주요 정보만 모아 고화질 1장 JPG로 저장합니다.</div>
+    <div class="toolbar-group">
+      <button class="btn btn-primary" onclick="exportPosterJpg()">📥 호외 JPG 다운로드</button>
+      <button class="btn" onclick="closePosterModal()">닫기 (ESC)</button>
+    </div>
+  </div>
+  <div class="poster-scroll">
+    <div id="posterMount"></div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   0. HTML 영구 박제 초상화 슬롯 (자동 치환 마커 — 수정 금지)
+   ========================================================================= */
+/*__PORTRAIT_DATA_START__*/
+const EMBEDDED_PORTRAIT_DATA = "";
+/*__PORTRAIT_DATA_END__*/
+
+const STORAGE_PORTRAIT_KEY = "saj_custom_portrait_v23";
+const STORAGE_MANUAL_ACH_KEY = "saj_manual_ach_v23";
+
+/* =========================================================================
+   1. 성별 분기 오프라인 모험가 대사·이명·세력 엔진
+      - 남성(male): 진중하고 묵직한 탐험가 어조
+      - 여성(female): 발랄하면서 살짝 깜찍한 애교가 묻어나는 탐험가 어조
+   ========================================================================= */
+function isFemaleChar(data) {
+  const g = String(data?.character?.gender || "female").toLowerCase();
+  return !(g === "male" || g === "m" || g === "남" || g === "남성" || g === "남자");
+}
+
+function pickByGender(femaleVal, maleVal, data) {
+  return isFemaleChar(data) ? femaleVal : maleVal;
+}
+
+function hashPick(arr, seedStr) {
+  if (!Array.isArray(arr) || arr.length === 0) return "";
+  let h = 0;
+  const s = String(seedStr || "");
+  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  return arr[Math.abs(h) % arr.length];
+}
+
+function clampText(str, maxLen) {
+  const s = String(str || "").trim();
+  if (s.length <= maxLen) return s;
+  return s.slice(0, Math.max(0, maxLen - 1)).trim() + "…";
+}
+
+const TOP_SKILL_EPITHETS = {
+  "은신+화술": {
+    title: "속삭임으로 유적의 비밀을 여는 자",
+    desc: "고대 석실에 잠들어 있는 드로거의 한과 유적이 간직한 비밀을 고요히 풀어내는 모험가. 발소리 없는 은밀함과 부드러운 언변으로 닫힌 문 너머의 진실을 기록한다."
+  },
+  "궁술+은신": {
+    title: "안개 숲을 꿰뚫는 침묵의 시위",
+    desc: "눈보라와 안개가 드리운 스카이림의 골짜기에서 단 한 발의 화살로 위기를 잠재우는 모험가. 어둠 속에서도 유물의 흔적과 위험을 동시에 간파한다."
+  },
+  "한손 무기+방어": {
+    title: "고대 석실을 지키는 단단한 방패",
+    desc: "무너져 내리는 유적의 함정과 수호자들 앞에서도 한 걸음도 물러서지 않는 모험가. 날 선 검과 묵직한 방패로 역사의 조각을 끝까지 지켜낸다."
+  },
+  "한손 무기+경갑": {
+    title: "설원을 가르는 경쾌한 칼바람",
+    desc: "무거운 갑주 대신 바람 같은 몸놀림을 택한 모험가. 아슬아슬한 석실의 함정 사이를 춤추듯 빠져나가며 칼끝으로 길을 연다."
+  },
+  "한손 무기+중갑": {
+    title: "강철의 의지로 유적을 걷는 기사",
+    desc: "고대 무덤의 저주와 맹렬한 공격을 단단한 강철 갑주로 받아내며 전진하는 불굴의 모험가. 묵직한 발걸음 뒤에 늘 새로운 발견이 따라온다."
+  },
+  "양손 무기+중갑": {
+    title: "봉인된 석문을 부수는 대지의 진동",
+    desc: "어떠한 장벽도 거대한 검과 강철의 힘으로 돌파해 내는 호쾌한 모험가. 험준한 설산과 고대 요새의 수호자들조차 그 기세 앞에 길을 내어준다."
+  },
+  "양손 무기+제련": {
+    title: "전설의 대검을 벼리는 불꽃의 모험가",
+    desc: "모루 위에서 직접 벼려낸 날 선 대검을 들고 잊힌 시대의 유적을 누비는 장인 전사. 손끝의 열정으로 역사와 무구를 함께 빛낸다."
+  },
+  "궁술+경갑": {
+    title: "설산 능선을 달리는 매의 눈동자",
+    desc: "스카이림의 거친 바람을 친구 삼아 누구보다 먼저 지평선 너머의 길을 찾아내는 정찰가. 멀리서도 숨겨진 유적과 표적을 놓치지 않는다."
+  },
+  "파괴 마법+회복 마법": {
+    title: "불꽃과 치유를 품은 유적의 탐사가",
+    desc: "한 손에는 어둠을 가르는 원소의 불꽃을, 다른 손에는 상처를 어루만지는 빛을 품은 모험가. 전장과 고대 유적을 자유로이 넘나든다."
+  },
+  "파괴 마법+마법 부여": {
+    title: "룬의 불꽃을 새기는 고대 비술사",
+    desc: "유물 속에 잠든 마력의 흐름을 읽어내고 영혼석의 빛으로 새로운 힘을 불어넣는 모험가. 손끝에서 피어나는 원소의 불꽃이 어두운 석실을 환히 밝힌다."
+  },
+  "소환 마법+변화 마법": {
+    title: "경계 너머의 문양을 해독하는 학자",
+    desc: "현실과 오블리비언의 틈새에 새겨진 고대 법칙을 읽어내는 모험가. 보이지 않는 힘을 부려 누구도 닿지 못한 심연으로 발을 들인다."
+  },
+  "환영 마법+은신": {
+    title: "달빛 아래 스며드는 신기루의 여행자",
+    desc: "빛과 그림자의 경계를 자유로이 넘나들며 누구의 눈에도 띄지 않고 고대 비밀을 엿보는 모험가. 지나간 자리엔 오직 묘한 수수께끼만 남는다."
+  },
+  "회복 마법+변화 마법": {
+    title: "고대 성소의 빛을 품은 수호 모험가",
+    desc: "따스한 치유의 빛과 견고한 마법 방벽으로 동료와 자신을 지켜내는 든든한 모험가. 어둠이 짙은 유적 속에서도 희망의 등불처럼 길을 밝힌다."
+  },
+  "제련+마법 부여": {
+    title: "잊힌 유물을 되살리는 장인의 손길",
+    desc: "녹슬고 잠든 고대의 무구에 다시금 숨결과 마력을 불어넣는 모험가. 손끝을 거친 장비마다 지난 시대의 전설이 새롭게 깨어난다."
+  },
+  "제련+연금술": {
+    title: "대장간과 약초 가방의 만능 모험가",
+    desc: "들판에서 꺾은 약초와 유적에서 캐낸 광석으로 어떤 위기든 돌파할 비책을 만들어내는 재주꾼. 배낭 속엔 늘 흥미로운 도구들이 가득하다."
+  },
+  "은신+자물쇠 따기": {
+    title: "봉인된 고대 금고의 열쇠지기",
+    desc: "수백 년 동안 누구에게도 열리지 않았던 석문과 보물 상자의 자물쇠를 손끝의 감각만으로 풀어내는 모험가. 잠긴 문 너머의 이야기를 세상으로 꺼내온다."
+  },
+  "자물쇠 따기+화술": {
+    title: "닫힌 문과 사람의 마음을 여는 여행자",
+    desc: "굳게 잠긴 고대 궤짝도, 경계심 많은 마을 사람의 입술도 재치 있는 말솜씨와 손재주로 열어젖히는 모험가. 가는 곳마다 숨겨진 전설이 먼저 인사를 건넨다."
+  },
+  "연금술+화술": {
+    title: "약초 향기 따라 전설을 모으는 여행자",
+    desc: "스카이림 들판의 희귀한 약초와 사람들의 옛이야기를 함께 채집하는 방랑자. 작은 소문 하나에서도 거대한 유적의 실마리를 찾아낸다."
+  },
+  "연금술+마법 부여": {
+    title: "비약과 룬으로 역사를 엮는 연금 모험가",
+    desc: "신비로운 약초의 정수와 영혼석의 광채를 조화시켜 고대 유물의 진가를 끌어내는 탐구자. 여관과 유적을 오가며 새로운 지식을 기록한다."
+  },
+  "소매치기+은신": {
+    title: "바람처럼 스쳐 가는 그림자 수집가",
+    desc: "주인조차 눈치채지 못할 가벼운 발걸음으로 역사의 귀중한 단서를 손에 넣는 모험가. 스카이림의 밤을 누구보다 자유롭게 누빈다."
+  },
+  "한손 무기+화술": {
+    title: "검과 미소로 길을 여는 낭만 모험가",
+    desc: "대화로 풀 수 있는 일엔 재치 있는 언변을, 위기의 순간엔 날렵한 검술을 꺼내 드는 호방한 모험가. 여관에서도 유적에서도 늘 이야기의 중심에 선다."
+  },
+  "한손 무기+은신": {
+    title: "석실의 어둠을 누비는 날렵한 단검",
+    desc: "소리 없이 다가가 단숨에 위험을 정리하고 유유히 유물을 살피는 민첩한 모험가. 고대 함정과 잠든 수호자들 사이에서 가장 빛나는 재능을 발휘한다."
+  },
+  "파괴 마법+소환 마법": {
+    title: "원소와 영혼을 부리는 유적의 현자",
+    desc: "타오르는 원소의 힘과 이계의 동반자를 이끌고 미지의 심연을 탐사하는 대담한 모험가. 고대 마법사들이 남긴 비술의 흔적을 온몸으로 증명한다."
+  },
+  "화술+마법 부여": {
+    title: "전설의 가치를 알아보는 유물 감정가",
+    desc: "낡은 유물 한 점에 담긴 수천 년의 서사를 꿰뚫어 보고 사람들에게 그 매력을 전하는 타고난 안목가. 시장과 박물관 어디서든 반가운 손님으로 통한다."
+  }
+};
+
+function getEpithetInfo(topSkills) {
+  if (!Array.isArray(topSkills) || topSkills.length < 2) {
+    return {
+      title: "스카이림의 미지를 걷는 모험가",
+      desc: "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가. 지나온 길마다 새로운 이야기의 페이지가 채워진다."
+    };
+  }
+  const a = topSkills[0], b = topSkills[1];
+  const hit = TOP_SKILL_EPITHETS[`${a}+${b}`] || TOP_SKILL_EPITHETS[`${b}+${a}`];
+  if (hit) return hit;
+  return {
+    title: `${a}와 ${b}으로 길을 여는 모험가`,
+    desc: `뛰어난 ${a}의 감각과 ${b}의 지혜를 겸비해 미지의 유적과 시련을 돌파하는 모험가. 스카이림의 오래된 역사 속에서 누구보다 뚜렷한 발자취를 남긴다.`
+  };
+}
+
+/* 바닐라 + 주요 모드 세력 4단계 NPC 회자체 사전 (modKey가 있으면 해당 모드 설치 시에만 자동 노출) */
+const CORE_FACTION_META = [
+  {
+    key: "드래곤본 박물관", icon: "박", defaultSpeaker: "박물관 오리엔", modKey: "lotd",
+    unjoined: "\"솔리튜드 박물관에 한 번 들러보게나. 유물에 눈이 반짝이는 모험가를 찾고 있거든.\"",
+    early: "\"자네가 가져온 첫 유물들을 전시대에 올리니 박물관에 활기가 도는군! 앞으로가 기대돼.\"",
+    mid: "\"전시실이 벌써 북적이기 시작했네! 자네가 가져오는 유물 정리하느라 사서들이 쉴 틈이 없어.\"",
+    high: "\"이제 탐리엘 전역에서 우리 박물관을 보러 찾아오네. 이 모든 전설은 자네 발걸음 덕분이야!\""
+  },
+  {
+    key: "망각의 전당", icon: "망", defaultSpeaker: "망각의 전당 큐레이터", modKey: "hof",
+    unjoined: "\"잊혀진 전설들이 먼지 속에 잠들어 있소. 언젠가 이 전당의 문을 두드려 주길 기다리지.\"",
+    early: "\"오랜 침묵을 깨고 첫 유물들이 제자리를 찾았군. 잊힌 시대의 메아리가 들리기 시작했소.\"",
+    mid: "\"잊힌 시대의 유물들마저 저 모험가의 발소리엔 고개를 드는군. 실로 진귀한 광경이야.\"",
+    high: "\"망각의 전당이 이토록 찬란히 빛난 적은 없었소. 지워질 뻔한 역사를 자네가 구해냈군.\""
+  },
+  {
+    key: "모험가 길드", icon: "모", defaultSpeaker: "모험가 길드 마스터", modKey: "advGuild",
+    unjoined: "\"신입 등록은 언제든 열려 있네. 의뢰판 한 번 보고 가게, 자네에게 딱인 일감이 많아.\"",
+    early: "\"신입 치고 손놀림이 예사롭지 않더군! 유적 조사 의뢰만 뜨면 제일 먼저 달려온다니까.\"",
+    mid: "\"의뢰판이 텅 비었길래 봤더니, 또 저 친구가 싹 쓸어갔더군! 길드 평판이 날로 치솟고 있어.\"",
+    high: "\"이제 길드 신입들이 전부 자네 무용담을 교과서처럼 외우고 다닌다네. 살아 있는 전설이야!\""
+  },
+  {
+    key: "스텐다르의 경계자", icon: "경", defaultSpeaker: "경계자 알타노", modKey: "vigilant",
+    unjoined: "\"데이드라의 유혹이 도사리는 땅이오. 유물을 다룰 때일수록 언제나 경계를 늦추지 마시오.\"",
+    early: "\"어둠 속 흔적을 좇으면서도 흔들리지 않는 맑은 눈을 가졌더군. 믿음직한 협력자요.\"",
+    mid: "\"데이드라의 그림자가 짙어질 때마다 자네가 가장 먼저 앞장서 주는군. 스텐다르의 자비가 함께하길.\"",
+    high: "\"어둠 너머의 시련마저 이겨낸 진정한 수호자요. 자네가 지켜낸 평화를 스카이림은 잊지 않을 것이오.\""
+  },
+  {
+    key: "컴패니언즈", icon: "컴", defaultSpeaker: "컴패니언즈 빌카스", modKey: null,
+    unjoined: "\"검을 들 각오가 되어 있다면 요르바스커의 문을 두드려라. 명예는 행동으로 증명하는 법이다.\"",
+    early: "\"겉보기와 달리 연무장에서 검을 맞대 보니 제법 단단한 심지가 느껴지더군.\"",
+    mid: "\"전장에선 누구보다 용맹하고 거침이 없더군. 방패 형제라 부르기에 부족함이 없어.\"",
+    high: "\"이스그라모어의 전설이 지금 살아 숨 쉰다면 아마 자네 같은 모습일 걸세. 요르바스커의 자랑이야.\""
+  },
+  {
+    key: "윈터홀드 마법대학", icon: "마", defaultSpeaker: "마법대학 톨프디르", modKey: null,
+    unjoined: "\"고대 마법과 유적에 관심이 있다면 윈터홀드에서 배울 것이 많을 걸세. 학문의 문은 열려 있네.\"",
+    early: "\"고대 문양과 사아쌀의 흔적만 보면 수업 시간에도 눈을 반짝이는 열정적인 견습생이지!\"",
+    mid: "\"고대 마법 구조를 꿰뚫어 보는 눈이 예사롭지 않아. 이젠 내가 오히려 자네에게 묻고 있군.\"",
+    high: "\"아르카네움의 모든 고서가 자네의 발자취를 기록해도 모자랄 걸세. 마법대학의 귀중한 보배야.\""
+  },
+  {
+    key: "도둑 길드", icon: "도", defaultSpeaker: "도둑 길드 브린욜프", modKey: null,
+    unjoined: "\"주머니가 제법 두둑해 보이는군. 리프튼 시장에서 흥미로운 거래 얘기 좀 나눠볼까?\"",
+    early: "\"그림자처럼 움직이면서 자물쇠 솜씨까지 꽤 쓸만하더군. 지켜볼 만한 신입이야.\"",
+    mid: "\"래기드 플래건에서 다들 자네 얘기뿐이야. 유적 함정도 우리 금고처럼 가뿐히 따버린다면서?\"",
+    high: "\"길드가 다시 황금기를 맞았네. 고대의 비밀과 그림자의 세계를 둘 다 꿰뚫는 사람은 자네뿐이야.\""
+  },
+  {
+    key: "바드 대학", icon: "바", defaultSpeaker: "바드 대학 비아르모", modKey: null,
+    unjoined: "\"스카이림 곳곳의 모험담이 쌓이면 바드 대학에 들러 노래로 남겨보게나. 훌륭한 소재가 될 걸세.\"",
+    early: "\"직접 겪은 탐험담을 들려줄 때마다 학생들이 넋을 놓고 받아 적고 있더군.\"",
+    mid: "\"자네의 여정 하나하나가 이미 훌륭한 서사시야. 솔리튜드 여관마다 자네 노래가 울려 퍼지네!\"",
+    high: "\"수백 년 뒤에도 스카이림의 바드들이 자네의 모험 일기를 노래할 걸세. 역사의 산증인이야.\""
+  },
+  {
+    key: "다크 브라더후드", icon: "암", defaultSpeaker: "성소 나지르", modKey: null,
+    unjoined: "\"밤의 어머니의 속삭임을 아직 듣지 못한 모양이군. 어둠은 준비된 자만을 부르지.\"",
+    early: "\"계약 처리가 군더더기 없이 깔끔하더군. 성소에 오래간만에 쓸만한 신입이 들어왔어.\"",
+    mid: "\"스카이림 귀족들이 밤마다 문단속을 두 번씩 한다더군. 다 자네가 남긴 침묵 덕분이지.\"",
+    high: "\"시디스의 축복이 함께하는군. 이제 밤의 어둠 자체가 자네 이름에 고개를 숙여.\""
+  },
+  {
+    key: "던가드", icon: "던", defaultSpeaker: "던가드 이스란", modKey: "dawnguard", optionalUntilJoined: true,
+    unjoined: "\"흡혈귀 놈들이 다시 기승을 부리고 있어. 싸울 의지가 있다면 던가드 요새로 찾아오게.\"",
+    early: "\"석궁 잡는 폼이 제법이군. 밤의 괴물들을 사냥하는 데 톡톡히 한몫하겠어.\"",
+    mid: "\"요새 대원들이 전부 자네를 믿고 등을 맡기더군. 새벽의 수호자란 말이 아깝지 않아.\"",
+    high: "\"태양을 지켜낸 영웅이 바로 자네야. 던가드의 역사에 영원히 이름이 새겨질 걸세.\""
+  },
+  {
+    key: "볼키하르 뱀파이어", icon: "혈", defaultSpeaker: "볼키하르 궁정", modKey: "dawnguard", optionalUntilJoined: true,
+    unjoined: "\"필멸자의 피를 품은 여행자여, 붉은 달빛 아래 영원의 힘을 엿볼 용기가 있는가.\"",
+    early: "\"새로운 밤의 일원이 궁정에 모습을 드러냈군. 그 피가 어떤 운명을 부를지 흥미롭군.\"",
+    mid: "\"고대 혈족들마저 자네의 위세 앞에 함부로 입을 열지 못하네. 밤의 지배력이 나날이 짙어져.\"",
+    high: "\"붉은 성채의 정점에 오른 자여, 스카이림의 밤은 이제 온전히 그대의 발아래 있소.\""
+  },
+  {
+    key: "제국군", icon: "제", defaultSpeaker: "솔리튜드 리케 특사", modKey: null, optionalUntilJoined: true,
+    unjoined: "\"스카이림의 질서를 되찾기 위해 제국군은 언제든 유능한 인재를 환영하네.\"",
+    early: "\"보조병 치고 전술 이해도가 뛰어나더군. 툴리우스 장군님도 유심히 보고 계셔.\"",
+    mid: "\"요새 탈환전마다 자네 부대가 선봉에 섰다는 보고가 올라오더군. 제국의 든든한 기둥이야.\"",
+    high: "\"스카이림 전역에 제국의 깃발이 다시 펄럭이는 건 자네의 공로가 가장 커. 경의를 표하네.\""
+  },
+  {
+    key: "스톰클록", icon: "폭", defaultSpeaker: "윈드헬름 갈마르", modKey: null, optionalUntilJoined: true,
+    unjoined: "\"스카이림은 노드의 땅이다! 진정한 자유를 위해 싸울 뜻이 있다면 윈드헬름으로 오게.\"",
+    early: "\"추운 바다의 시련을 통과했군. 제법 뱃심이 두둑한 전사야.\"",
+    mid: "\"전장마다 울프릭 님 곁에서 거침없이 밀고 들어가더군! 스톰클록의 사기가 하늘을 찔러.\"",
+    high: "\"스카이림의 자유를 되찾은 진정한 영웅일세! 오늘 밤은 벌꿀주 잔이 마르지 않겠군!\""
+  }
+];
+
+/* 지형별 현장 메모 (여성: 발랄·살짝 깜찍 / 남성: 진중·묵직) */
+const TERRAIN_MEMO_TEMPLATES = {
+  city: {
+    female: [
+      (n) => `${n} 성문을 지나니까 오래된 돌길이랑 북적이는 시장 소리가 한꺼번에 반겨줬어! 여관에 짐 풀기 전에 신기한 골목이랑 상점부터 쏙 둘러봐야지~`,
+      (n) => `${n}의 돌바닥을 통통 걸으며 성벽 문양을 찬찬히 살펴봤어. 큰 도시는 언제나 살아 있는 이야기 보따리 같아서, 골목마다 재밌는 소문이 숨어 있거든!`
+    ],
+    male: [
+      (n) => `${n}의 성문을 넘어섰다. 오래된 석조 성벽과 시장의 활기가 스카이림의 현재를 고스란히 보여준다. 여관에 여장을 풀고 영지의 소문부터 살펴볼 참이다.`,
+      (n) => `${n}의 돌길을 따라 걸으며 성채의 구조와 사람들의 표정을 살폈다. 큰 도시일수록 겉으로 드러나지 않는 의뢰와 단서가 골목 깊숙이 숨어 있기 마련이다.`
+    ]
+  },
+  town: {
+    female: [
+      (n) => `아담하고 포근한 ${n}에 도착했어! 마을 어르신들 이야기 속에 숨겨진 유적 단서가 꼭 하나씩 있더라~ 따뜻한 스튜 한 그릇 먹으면서 슬쩍 물어봐야지!`,
+      (n) => `굴뚝 연기가 몽글몽글 피어오르는 ${n}에서 잠깐 숨을 돌렸어. 평화로운 마을 너머 샛길 끝엔 또 어떤 두근거리는 비밀이 기다리고 있을까?`
+    ],
+    male: [
+      (n) => `조용한 ${n}에 발을 들였다. 작은 마을일수록 여행자의 귀에 흘러드는 옛이야기와 소문이 값지다. 여관에서 따뜻한 식사를 하며 주변 지형을 정리해 두었다.`,
+      (n) => `굴뚝 연기가 피어오르는 ${n}에서 잠시 숨을 골랐다. 평온해 보이는 마을 뒤편 산길 너머에 또 어떤 미지의 길이 이어질지 지도에 표시해 두었다.`
+    ]
+  },
+  dwemer: {
+    female: [
+      (n) => `우와, 드디어 ${n}의 황동 문 앞에 섰어! 증기 파이프가 윙윙거리는 소리만 들어도 심장이 콩닥콩닥 뛰는 걸 어떡해! 조심조심 구석구석 구경해 봐야지~`,
+      (n) => `${n} 안의 정교한 톱니바퀴랑 신기한 문양을 일기장에 얼른 적어뒀어. 사라진 드워프들은 도대체 어떤 꿈을 꾸며 이렇게 멋진 지하 도시를 만들었을까?`
+    ],
+    male: [
+      (n) => `${n}의 육중한 황동 문 앞에 섰다. 수천 년이 지나도 멈추지 않는 증기 기관의 울림이 석실 전체에 낮게 퍼진다. 경계를 늦추지 말고 내부를 탐색해야 한다.`,
+      (n) => `${n}의 정교한 톱니바퀴와 기하학 문양을 일기장에 기록했다. 흔적도 없이 사라진 드워프들의 기술은 볼 때마다 경외감과 서늘한 긴장을 동시에 안겨준다.`
+    ]
+  },
+  nordic: {
+    female: [
+      (n) => `${n}의 이끼 낀 석조 아치 아래에 서니 오래전 노드의 숨결이 솔솔 느껴져! 드로거만 조심하면 반짝이는 보물이랑 재밌는 벽화를 잔뜩 볼 수 있겠는걸?`,
+      (n) => `횃불이 일렁이는 ${n} 벽면마다 고대 벽화가 빼곡해! 먼지를 톡톡 털어낼 때마다 옛 영웅들이 "어서 와!" 하고 말을 걸어오는 기분이야.`
+    ],
+    male: [
+      (n) => `${n}의 이끼 낀 석조 아치 아래 섰다. 차가운 석실 공기에 고대 노드의 숨결이 짙게 배어 있다. 잠든 수호자들에 대비해 무기를 점검하고 안으로 들어섰다.`,
+      (n) => `흔들리는 횃불빛 아래 ${n}의 고대 벽화가 드러났다. 먼지 쌓인 석관과 문양 하나하나가 스카이림의 오래된 역사를 말없이 증언하고 있다.`
+    ]
+  },
+  cave: {
+    female: [
+      (n) => `횃불을 번쩍 켜고 ${n} 안으로 살짝 발을 들였어! 축축한 바위 틈에서 반짝이는 광맥이랑 오래된 흔적이 보일 때마다 발걸음이 빨라지는 건 어쩔 수 없나 봐~`,
+      (n) => `물방울 소리가 똑똑 울리는 ${n} 깊숙한 곳까지 탐험했어! 어둡고 서늘한 굴 속일수록 의외의 보물이랑 아지트가 숨어 있곤 하잖아?`
+    ],
+    male: [
+      (n) => `횃불을 밝혀 들고 ${n}의 어둠 속으로 들어섰다. 습한 암벽 너머로 울리는 물방울 소리와 발자국 소리에 귀를 기울이며 신중히 길을 짚어 나갔다.`,
+      (n) => `서늘한 공기가 감도는 ${n} 깊은 곳까지 답사했다. 햇빛이 닿지 않는 동굴일수록 산적의 은신처나 잊힌 유물이 잠들어 있을 가능성이 크다.`
+    ]
+  },
+  fort: {
+    female: [
+      (n) => `무너진 ${n} 성벽마다 지난 시대의 흔적이 가득해! 산적들이 차지하고 있기엔 너무 아까운 멋진 성채인데, 구석구석 내 지도에 예쁘게 기록해 둬야지~`,
+      (n) => `${n} 망루 위에 올라 바람을 쐬며 주변 지형을 쓱 훑어봤어! 위에서 내려다보니까 다음엔 어디로 갈지 한눈에 쏙 들어오네!`
+    ],
+    male: [
+      (n) => `허물어진 ${n}의 성벽마다 오랜 전란의 흔적이 남아 있다. 지금은 무법자들이 차지한 성채지만, 전략적 요충지였던 옛 위용만은 여전하다.`,
+      (n) => `${n}의 망루에 올라 바람을 맞으며 주변 능선과 길목을 파악했다. 높은 곳에서 지형을 읽어두면 다음 여정의 위험을 크게 줄일 수 있다.`
+    ]
+  },
+  dragon: {
+    female: [
+      (n) => `차가운 바람이 쌩쌩 부는 ${n} 정상에 올랐어! 고대 용의 언어벽이 눈앞에 우뚝 서 있는 걸 보니 등골이 살짝 오싹하면서도 너무 짜릿해!`,
+      (n) => `구름이랑 맞닿은 ${n} 봉우리에서 고대 용언의 울림을 느꼈어! 하늘을 날던 용들의 흔적을 직접 마주하다니, 오늘 진짜 대단한 모험이었어~`
+    ],
+    male: [
+      (n) => `거센 설풍이 몰아치는 ${n} 정상에 도달했다. 하늘을 향해 우뚝 선 고대 용의 언어벽에서 묵직한 공명이 전해진다. 결코 쉽게 물러설 수 없는 자리다.`,
+      (n) => `구름과 맞닿은 ${n} 봉우리에서 고대 용언의 기운을 마주했다. 스카이림의 하늘을 호령하던 존재들의 흔적 앞에 서니 자연스레 자세가 곧추선다.`
+    ]
+  },
+  camp: {
+    female: [
+      (n) => `천막이랑 모닥불 흔적이 남아 있는 ${n}을 지나쳤어. 누가 깜빡 두고 간 낡은 지도나 쪽지가 있을지 몰라서 주변을 꼼꼼히 살폈지롱~`,
+      (n) => `거친 들판 한가운데 자리한 ${n}에서 잠깐 발걸음을 멈췄어. 여길 스쳐 간 사람들의 이야기가 아직 모닥불 재 속에 따스하게 남아 있는 느낌이야.`
+    ],
+    male: [
+      (n) => `천막과 식어가는 모닥불이 남은 ${n}을 살폈다. 야영지에 남겨진 작은 물건과 발자국만 보아도 이곳을 거쳐 간 이들의 행적을 짐작할 수 있다.`,
+      (n) => `광활한 들판 한가운데 세워진 ${n}을 기록했다. 거친 스카이림의 야외에서 불을 피웠던 수많은 여행자의 흔적이 겹쳐 보인다.`
+    ]
+  },
+  shrine: {
+    female: [
+      (n) => `신비로운 기운이 살랑살랑 감도는 ${n}에 도착했어! 비석에 새겨진 예쁜 문양을 일기장에 꼼꼼히 베껴 적고, 다음 여정도 무사하길 살짝 빌었어~`,
+      (n) => `고요한 바람이 감도는 ${n} 앞에서 잠시 두 손을 모았어. 오래된 신앙과 전설이 깃든 곳엔 늘 마음을 포근하게 울리는 특별한 힘이 있는 것 같아.`
+    ],
+    male: [
+      (n) => `경건하고 신비로운 기운이 흐르는 ${n}에 당도했다. 풍화된 비석의 문양을 차분히 기록하고, 앞으로 마주할 여정의 무사를 잠시 기원했다.`,
+      (n) => `고요한 바람이 스치는 ${n} 앞에서 발걸음을 멈췄다. 오랜 세월 사람들의 염원이 깃든 성소에는 말로 다 할 수 없는 깊은 울림이 있다.`
+    ]
+  },
+  coast: {
+    female: [
+      (n) => `얼어붙은 파도가 철썩철썩 부서지는 ${n} 해안에 도착했어! 난파선 사이로 먼 바다 건너에서 떠내려온 반짝이는 보물이 숨어 있을 것만 같아~`,
+      (n) => `유빙이 둥실 떠다니는 ${n} 바닷바람은 좀 차가웠지만, 끝없이 펼쳐진 수평선을 보니까 눈이랑 마음이 한꺼번에 뻥 뚫리는 기분이야!`
+    ],
+    male: [
+      (n) => `얼어붙은 파도가 몰아치는 ${n} 해안에 섰다. 부서진 난파선 잔해 사이로 먼 바다를 건너온 옛 유물이나 단서가 묻혀 있을지 주변을 훑어보았다.`,
+      (n) => `유빙이 떠도는 ${n}의 매서운 바닷바람을 맞으며 북쪽 수평선을 바라보았다. 차가운 공기가 머릿속을 맑게 가라앉혀 준다.`
+    ]
+  },
+  forest: {
+    female: [
+      (n) => `높다란 나무 사이로 햇살이 반짝반짝 쏟아지는 ${n} 숲길을 걸었어! 이끼 낀 바위 아래마다 옛 정령들이 숨바꼭질하고 있을 것만 같아~`,
+      (n) => `솔향기 솔솔 풍기는 ${n} 숲속을 걸으며 희귀한 약초랑 낡은 이정표를 기록했어. 나뭇잎 흔들리는 소리마저 기분 좋은 콧노래 같네!`
+    ],
+    male: [
+      (n) => `울창한 침엽수 사이로 햇살이 스며드는 ${n} 숲길을 걸었다. 고요해 보이는 숲속일수록 짐승과 숨겨진 길목을 경계하며 차분히 나아가야 한다.`,
+      (n) => `솔향기가 짙게 배어 있는 ${n}에서 희귀 약초와 오래된 이정표를 확인했다. 자연이 품은 깊은 정적이 지친 발걸음을 잠시 달래주었다.`
+    ]
+  },
+  mountain: {
+    female: [
+      (n) => `가파른 설산 능선을 낑낑 넘어서 드디어 ${n}에 도착! 숨이 턱 끝까지 찼는데, 발아래 펼쳐진 하얀 설경을 보니까 피로가 사르르 녹아내렸어!`,
+      (n) => `하얀 눈꽃이 살랑살랑 흩날리는 ${n} 고갯길에서 지도를 펼쳤어. 높은 곳에 오를수록 스카이림이라는 커다란 동화책이 한눈에 보이는 기분이야~`
+    ],
+    male: [
+      (n) => `가파른 설산 능선을 넘어 마침내 ${n}에 올랐다. 거친 숨을 고르며 발아래 펼쳐진 스카이림의 대지를 내려다보니 걸어온 길의 무게가 실감 난다.`,
+      (n) => `눈발이 흩날리는 ${n} 고갯길에서 지도를 펼쳤다. 높은 봉우리에서 바라본 산맥과 계곡의 윤곽이 앞으로 향해야 할 방향을 선명히 일러준다.`
+    ]
+  },
+  wilds: {
+    female: [
+      (n) => `${n} 너머로 펼쳐진 스카이림 풍경이 진짜 멋지다! 지도에도 없던 조그만 오솔길 끝엔 어떤 깜짝 이야기가 기다리고 있을까?`,
+      (n) => `발길 닿는 대로 걷다 도착한 ${n}! 이름 모를 바위랑 들꽃 사이에도 옛 모험가들의 발자국이 남아 있을 것 같아서 괜히 두근거려~`
+    ],
+    male: [
+      (n) => `${n} 너머로 광활한 스카이림의 야외가 펼쳐져 있다. 지도에 표시되지 않은 길목마다 언제든 새로운 사건과 발견이 기다리고 있을 것이다.`,
+      (n) => `발길 닿는 대로 나아가 도착한 ${n}. 인적이 드문 거친 땅이지만, 그만큼 온전한 스카이림의 얼굴을 마주할 수 있는 자리였다.`
+    ]
+  }
+};
+
+const CLOSING_NOTES = {
+  female: [
+    "\"오늘도 배낭 가득 재밌는 이야기랑 반짝이는 추억을 담아 돌아왔어! 내일은 또 어떤 신나는 모험이 날 기다리고 있을까?\"",
+    "\"젖은 장화를 토닥토닥 말리며 가죽 일기장을 덮는 시간~ 스카이림 지도는 아직도 가보고 싶은 설렘으로 가득해!\"",
+    "\"모닥불 옆에서 오늘의 발자취를 한 줄씩 적다 보니 피로가 사르르 녹아내려. 내일 아침이 벌써 기다려진다!\"",
+    "\"먼지 묻은 석실도, 눈보라 치는 고개도 기록으로 남기면 전부 내 보물이 되지! 다음 여정도 힘차게 떠나볼까?\""
+  ],
+  male: [
+    "\"오늘의 기록을 여기에 남긴다. 배낭의 무게만큼 경험도 쌓였으니, 내일은 더 먼 지평선을 향해 발걸음을 옮길 차례다.\"",
+    "\"젖은 장화를 모닥불 곁에 두고 가죽 일기장을 덮는다. 스카이림의 대지는 여전히 미지의 길로 가득하다.\"",
+    "\"지나온 길과 마주한 인연을 차분히 정리하니 하루의 피로가 가신다. 내일 아침에도 검과 지도를 챙겨 길을 나설 것이다.\"",
+    "\"거친 설산과 어두운 유적의 흔적도 기록으로 남기면 역사가 된다. 다음 여정에서도 흔들림 없이 나아가리라.\""
+  ]
+};
+
+/* 성별 분기 탐험가 여정 일지 3문단 자동 조립 */
+function buildOfflineDiary(data) {
+  const fem = isFemaleChar(data);
+  const visited = data.location.sessionDiscovered || [];
+  const mainLoc = data.location.name || data.character.currentLocation || "스카이림의 대지";
+  const charName = data.character.name || "모험가";
+  const companions = data.character?.blessings?.companions || [];
+  const weapon = data.character?.equipment?.rightHand || "";
+  const lotdCur = data.collections?.lotd?.current || 0;
+  const faith = data.character?.blessings?.wintersunDeity || "";
+
+  const allDone = [
+    ...(data.adventures?.main?.completedThisSession || []),
+    ...(data.adventures?.daedric?.completedThisSession || []),
+    ...(data.adventures?.side?.completedThisSession || []),
+    ...(data.adventures?.misc?.completedThisSession || [])
+  ];
+  const allNew = [
+    ...(data.adventures?.main?.newlyReceived || []),
+    ...(data.adventures?.daedric?.newlyReceived || []),
+    ...(data.adventures?.side?.newlyReceived || []),
+    ...(data.adventures?.misc?.newlyReceived || [])
+  ];
+
+  let p1 = "", p2 = "", p3 = "";
+
+  if (fem) {
+    const compStr = companions.length > 0 ? `${companions.slice(0, 2).join(", ")}랑 나란히 발을 맞춰 ` : `가죽 배낭을 야무지게 고쳐 메고 혼자 `;
+    if (visited.length >= 3) {
+      const others = visited.filter(v => v !== mainLoc).slice(0, 3);
+      p1 = `이번 여정은 ${compStr}${others.join(", ")} 일대를 차례로 돌아다니며 지도의 빈칸을 채우는 걸로 시작했어! 거친 바람을 뚫고 마침내 ${mainLoc}에 짠 하고 도착했을 땐, 눈앞에 펼쳐진 멋진 풍경 덕분에 배낭 무거운 줄도 깜빡 잊어버렸지 뭐야~`;
+    } else if (visited.length === 2) {
+      p1 = `${compStr}${visited[0]}에서 ${visited[1]}로 이어지는 낯선 길목을 따라 신나게 탐험을 이어갔어. 낡은 이정표랑 풍경 하나하나를 놓치지 않고 눈여겨보다 보니, 평범해 보이던 오솔길 끝에서도 옛날 이야기가 살며시 말을 걸어오는 기분이었어!`;
+    } else {
+      p1 = `${compStr}${mainLoc} 구석구석을 꼼꼼히 살피며 주변 지형이랑 오래된 흔적들을 차곡차곡 기록했어. 스카이림 바람은 꽤 매서웠지만, 새로운 발견을 앞둔 두근거림만큼은 어떤 모닥불보다 따끈따끈하더라구!`;
+    }
+
+    if (allDone.length > 0 && allNew.length > 0) {
+      const dStr = allDone.slice(0, 3).map(x => `'${x}'`).join(", ");
+      const nStr = allNew.slice(0, 2).map(x => `'${x}'`).join(", ");
+      p2 = `발길이 닿는 곳마다 알찬 일도 가득했어! 드디어 ${dStr}의 매듭을 깔끔하게 지어냈고, 숨 돌릴 틈도 없이 ${nStr} 같은 새로운 실마리까지 손에 넣었거든. ${weapon ? `손에 착 감기는 ${weapon} 덕분에 아찔한 순간에도 침착하게 길을 열 수 있었어!` : `미리 챙겨 둔 장비랑 재치 덕분에 까다로운 고비도 가뿐히 넘겼지~`}`;
+    } else if (allDone.length > 0) {
+      const dStr = allDone.slice(0, 3).map(x => `'${x}'`).join(", ");
+      p2 = `이번 길 위에서는 ${dStr}까지 멋지게 마무리지었어! 모험이 하나씩 끝날 때마다 남는 건 전리품뿐만 아니라, 그 땅에 살았던 사람들의 이야기라는 걸 새삼 느끼게 돼.`;
+    } else if (allNew.length > 0) {
+      const nStr = allNew.slice(0, 3).map(x => `'${x}'`).join(", ");
+      p2 = `길 위에서 ${nStr} 같은 흥미진진한 의뢰랑 소문들을 새로 들었어! 아직 풀어야 할 수수께끼가 산더미처럼 쌓여 있지만, 단서가 하나씩 늘어날수록 일기장 채우는 재미가 쏠쏠한 법이잖아?`;
+    } else {
+      p2 = `급하게 서두를 필요는 없지! 낡은 석비의 문양 한 줄, 길가 야영지의 쪽지 하나도 그냥 지나치지 않고 예쁘게 적어 두는 게 ${charName}다운 모험 방식이니까. ${weapon ? `${weapon}을(를) 반짝반짝 손질하며 다음 탐험을 머릿속으로 그려 봤어.` : `지도 위에 다음 목적지를 살며시 표시해 뒀어.`}`;
+    }
+
+    p3 = lotdCur > 0
+      ? `해가 뉘엿뉘엿 저물어 여관 불빛이 반짝일 무렵, 젖은 장화를 털어내며 오늘의 기록을 갈무리했어. 벌써 박물관에 ${lotdCur.toLocaleString()}점이나 모였다니 뿌듯해! 내일은 또 어떤 반짝이는 보물과 이야기가 날 반겨 줄까?${faith ? ` (${faith}의 가호 속에서 포근한 밤을 보내야지~)` : ""}`
+      : `해가 기울어 모닥불 옆에 옹기종기 앉아 오늘 지나온 길과 소중한 인연들을 가죽 일기장에 옮겨 적었어. ${faith ? `${faith}께 작은 기도를 올린 뒤, ` : ""}내일 펼쳐질 새로운 모험을 기대하며 기분 좋게 눈을 감아 본다!`;
+  } else {
+    const compStr = companions.length > 0 ? `${companions.slice(0, 2).join(", ")}와 동행하여 ` : `홀로 장비를 점검한 뒤 `;
+    if (visited.length >= 3) {
+      const others = visited.filter(v => v !== mainLoc).slice(0, 3);
+      p1 = `이번 여정은 ${compStr}${others.join(", ")} 일대를 차례로 밟으며 지도의 공백을 채우는 것으로 시작했다. 거친 바람을 뚫고 마침내 ${mainLoc}에 당도했을 때, 눈앞에 펼쳐진 스카이림의 웅장한 풍경 앞에서 잠시 숨을 골랐다.`;
+    } else if (visited.length === 2) {
+      p1 = `${compStr}${visited[0]}에서 ${visited[1]}로 이어지는 낯선 길목을 따라 답사를 이어갔다. 낡은 이정표와 지형 하나하나를 면밀히 살피며 걷다 보니, 평범해 보이던 산길 끝에서도 오래된 역사의 흔적이 고스란히 전해졌다.`;
+    } else {
+      p1 = `${compStr}${mainLoc} 일대를 차분히 훑으며 주변 지형과 오래된 흔적들을 기록했다. 매서운 스카이림의 바람이 옷깃을 파고들었지만, 미지의 땅을 밟는 모험가의 걸음은 흔들리지 않았다.`;
+    }
+
+    if (allDone.length > 0 && allNew.length > 0) {
+      const dStr = allDone.slice(0, 3).map(x => `'${x}'`).join(", ");
+      const nStr = allNew.slice(0, 2).map(x => `'${x}'`).join(", ");
+      p2 = `길 위에서 굵직한 사건들도 이어졌다. 마침내 ${dStr}의 매듭을 지어냈고, 그 여운이 가시기도 전에 ${nStr} 같은 새로운 실마리까지 마주하게 되었다. ${weapon ? `손에 익은 ${weapon} 덕분에 위기의 순간마다 흔들림 없이 돌파할 수 있었다.` : `미리 대비해 둔 장비와 판단 덕분에 까다로운 고비를 무사히 넘겼다.`}`;
+    } else if (allDone.length > 0) {
+      const dStr = allDone.slice(0, 3).map(x => `'${x}'`).join(", ");
+      p2 = `이번 여정에서는 ${dStr}까지 온전히 마무리지었다. 의뢰가 하나씩 끝날 때마다 손에 남는 것은 전리품만이 아니라, 이 땅에 살아가는 이들의 서사와 무게라는 사실을 다시금 깨닫는다.`;
+    } else if (allNew.length > 0) {
+      const nStr = allNew.slice(0, 3).map(x => `'${x}'`).join(", ");
+      p2 = `길 위에서 ${nStr} 같은 새로운 의뢰와 소문을 접했다. 아직 풀어야 할 과제들이 묵직하게 쌓여 있지만, 단서가 하나씩 맞춰질수록 나아가야 할 방향도 선명해진다.`;
+    } else {
+      p2 = `조급해할 이유는 없다. 낡은 석비의 문양과 야영지의 작은 쪽지까지 놓치지 않고 기록해 두는 것이 ${charName}의 방식이다. ${weapon ? `${weapon}의 날을 정비하며 다음 여정을 차분히 구상했다.` : `지도 위에 다음 목적지를 묵직하게 표시해 두었다.`}`;
+    }
+
+    p3 = lotdCur > 0
+      ? `해가 저물어 여관 불빛이 보일 무렵 젖은 장화를 털어내며 오늘의 기록을 정리했다. 어느덧 박물관에 ${lotdCur.toLocaleString()}점의 유물이 모였다. 내일은 또 어떤 역사의 조각이 나를 기다리고 있을까.${faith ? ` (${faith}의 가호 아래 고요한 밤을 맞는다.)` : ""}`
+      : `해가 기울어 모닥불 곁에 앉아 오늘 지나온 길과 마주한 인연들을 가죽 일기장에 옮겨 적었다. ${faith ? `${faith}께 짧은 기도를 올린 뒤, ` : ""}내일 이어질 여정을 대비하며 조용히 눈을 감는다.`;
+  }
+
+  return [p1, p2, p3];
+}
+
+/* =========================================================================
+   2. 바닐라 · DLC · CC 공식 주택 17종 정의 (DLC/CC 미설치 시 '확인불가')
+   ========================================================================= */
+const VANILLA_DLC_HOUSES = [
+  { id: "whiterun",   name: "브리즈홈",       hold: "화이트런", dlc: null },
+  { id: "riften",     name: "허니사이드",     hold: "리프튼",   dlc: null },
+  { id: "markarth",   name: "블린드렐 홀",    hold: "마르카스", dlc: null },
+  { id: "windhelm",   name: "흐예림",         hold: "윈드헬름", dlc: null },
+  { id: "solitude",   name: "프라우드스파이어", hold: "솔리튜드", dlc: null },
+  { id: "falkreath",  name: "레이크뷰 저택",  hold: "팔크리스", dlc: "hearthfire" },
+  { id: "morthal",    name: "윈드스타드",     hold: "모쌀",     dlc: "hearthfire" },
+  { id: "dawnstar",   name: "헬야르첸 홀",    hold: "던스타",   dlc: "hearthfire" },
+  { id: "solstheim",  name: "세버린 저택",    hold: "솔스트하임", dlc: "dragonborn" }
+];
+
+const CC_HOUSES = [
+  { id: "cc_tundra",     name: "툰드라 농장",   ccKey: "cc_tundra" },
+  { id: "cc_shadowfoot", name: "섀도풋 성소",   ccKey: "cc_shadowfoot" },
+  { id: "cc_hendraheim", name: "헨드라하임",    ccKey: "cc_hendraheim" },
+  { id: "cc_myrwatch",   name: "마이르워치",    ccKey: "cc_myrwatch" },
+  { id: "cc_goldenhills",name: "골든힐스 농장", ccKey: "cc_goldenhills" },
+  { id: "cc_bloodchill", name: "블러드칠 저택", ccKey: "cc_bloodchill" },
+  { id: "cc_gallows",    name: "갤로우즈 홀",   ccKey: "cc_gallows" },
+  { id: "cc_nchuanthumz",name: "은추안툼즈",    ccKey: "cc_nchuanthumz" }
+];
+
+/* =========================================================================
+   3. 스카이림 공식 도전과제 75종 전체 사전 (본편 50 + 던가드 10 + 하스파이어 5 + 드래곤본 10)
+      mode: "single" (진행중/완료/실패) | "collect" (진행 % + 게이지)
+   ========================================================================= */
+const DAEDRIC_FAIL_REASONS = {
+  DA03: "클라비쿠스 바일의 시련에서 바르바스를 베고 '참회의 도끼'를 택해 가면의 인연이 끊어졌다.",
+  DA07: "던스타의 신화 여명회 의뢰에서 실루스를 살려 두어 '메이룬스의 면도날'이 조각난 채 남았다.",
+  DA11: "마르카스 망자의 전당에서 베룰루스 사제를 구해내어 '나미라의 반지'를 손에 넣지 못했다.",
+  DA16: "던스타의 악몽 속에서 에란두르가 '부패의 해골'을 파괴하도록 두어 유물이 사라졌다."
+};
+
+const SKYRIM_ACHIEVEMENTS_75 = [
+  // -------------------- [본편 메인 서사 8종] --------------------
+  { id: "unbound", cat: "본편", icon: "✦", title: "속박을 벗어나", mode: "single", dlc: null,
+    hint: "헬겐의 화염과 검은 날개 사이를 뚫고 살아남아 스카이림의 자유로운 첫 숨을 들이마셔야 한다." },
+  { id: "bleak_falls", cat: "본편", icon: "✦", title: "황량한 폭포 무덤", mode: "single", dlc: null,
+    hint: "리버우드 너머 눈 덮인 고대 무덤 깊숙한 곳에서 잠든 드래곤스톤을 찾아내야 한다." },
+  { id: "way_of_voice", cat: "본편", icon: "✦", title: "목소리의 길", mode: "single", dlc: null,
+    hint: "7천 계단을 올라 하이 흐로스가의 회색현자들에게 드래곤본의 부름을 증명할 차례다." },
+  { id: "diplomatic_immunity", cat: "본편", icon: "✦", title: "외교적 면책", mode: "single", dlc: null,
+    hint: "화려한 연회장의 가면 뒤에 숨어 탈모어 대사관 깊숙한 곳의 기밀을 빼내야 한다." },
+  { id: "ald_wall", cat: "본편", icon: "✦", title: "알두인의 벽", mode: "single", dlc: null,
+    hint: "카스 강 계곡 너머 스카이 헤이븐 사원에서 고대 블레이드가 새긴 예언의 벽을 마주해야 한다." },
+  { id: "elder_knowledge", cat: "본편", icon: "✦", title: "엘더의 지식", mode: "single", dlc: null,
+    hint: "드워프의 깊은 지하 세계 블랙리치 끝에서 시대를 초월한 엘더스크롤을 손에 넣어야 한다." },
+  { id: "the_fallen", cat: "본편", icon: "✦", title: "추락한 자", mode: "single", dlc: null,
+    hint: "드래곤스리치의 높은 회랑에 덫을 놓고 하늘의 용을 불러내어 소븐가드로 향하는 길을 열어야 한다." },
+  { id: "dragonslayer", cat: "본편", icon: "👑", title: "드래곤슬레이어", mode: "single", dlc: null,
+    hint: "안개 낀 소븐가드의 하늘 아래, 세계의 포식자 알두인을 쓰러뜨려 시대의 종말을 막아야 한다." },
+
+  // -------------------- [본편 길드 & 내전 15종] --------------------
+  { id: "take_up_arms", cat: "본편", icon: "⚔", title: "무기를 들라", mode: "single", dlc: null,
+    hint: "화이트런 요르바스커의 문을 두드려 컴패니언즈의 방패 형제로 첫발을 내디뎌 보자." },
+  { id: "blood_oath", cat: "본편", icon: "🐺", title: "피의 서약", mode: "single", dlc: null,
+    hint: "언더포지의 어둠 속에서 컴패니언즈 수뇌부 서클의 비밀스러운 피의 의식을 치러야 한다." },
+  { id: "glory_dead", cat: "본편", icon: "🛡", title: "망자의 영광", mode: "single", dlc: null,
+    hint: "이스그라모어의 무덤에서 선대 선구자의 영혼을 해방하고 요르바스커의 새 지도자가 되어야 한다." },
+  { id: "gatekeeper", cat: "본편", icon: "🔮", title: "문지기", mode: "single", dlc: null,
+    hint: "눈보라 치는 윈터홀드의 다리를 건너 마법대학의 입학 시험을 통과해야 한다." },
+  { id: "revealing_unseen", cat: "본편", icon: "🔮", title: "보이지 않는 것의 발견", mode: "single", dlc: null,
+    hint: "드워프 유적 므줄프트의 오큘로리를 조정해 탐리엘에 숨겨진 마력의 흐름을 밝혀내야 한다." },
+  { id: "eye_magnus", cat: "본편", icon: "✨", title: "매그너스의 눈", mode: "single", dlc: null,
+    hint: "매그너스의 지팡이로 폭주하는 고대 유물을 잠재우고 윈터홀드 마법대학을 구해내야 한다." },
+  { id: "taking_care_business", cat: "본편", icon: "🗝", title: "사업 돌보기", mode: "single", dlc: null,
+    hint: "리프튼 시장의 소문을 따라 래트웨이 깊숙한 도둑 길드의 일원이 되어 보자." },
+  { id: "darkness_returns", cat: "본편", icon: "🌙", title: "어둠의 귀환", mode: "single", dlc: null,
+    hint: "황혼의 성소로 해골 열쇠를 되돌려 놓고 녹터널의 그림자 속에 균형을 세워야 한다." },
+  { id: "one_with_shadows", cat: "본편", icon: "🗝", title: "그림자와 하나되어", mode: "single", dlc: null,
+    hint: "스카이림 주요 도시에 도둑 길드의 영향력을 모두 되찾아 옛 영광을 복원해야 한다." },
+  { id: "with_friends", cat: "본편", icon: "🗡", title: "이런 친구들과 함께라면", mode: "single", dlc: null, failable: "db",
+    hint: "윈드헬름 소년의 검은 성사를 들은 뒤, 버려진 오두막에서 다크 브라더후드의 시험을 받아들여야 한다." },
+  { id: "bound_until_death", cat: "본편", icon: "🗡", title: "죽음이 갈라놓을 때까지", mode: "single", dlc: null, failable: "db",
+    hint: "솔리튜드 성벽의 종소리가 울리는 결혼식장에서 암살단의 치명적인 계약을 완수해야 한다." },
+  { id: "hail_sithis", cat: "본편", icon: "☠", title: "시디스 만세!", mode: "single", dlc: null, failable: "db",
+    hint: "제국의 심장을 겨누는 최후의 계약을 마치고 다크 브라더후드의 새로운 전설을 열어야 한다." },
+  { id: "taking_sides", cat: "본편", icon: "⚑", title: "진영 선택", mode: "single", dlc: null,
+    hint: "솔리튜드의 제국군 혹은 윈드헬름의 스톰클록 중 한 진영에 합류해 깃발을 들어야 한다." },
+  { id: "war_hero", cat: "본편", icon: "⚑", title: "전쟁 영웅", mode: "single", dlc: null, failable: "war_hero",
+    hint: "내전의 분수령이 되는 선가드 요새 혹은 그린월 요새를 전투로 직접 함락시켜야 한다." },
+  { id: "hero_of_skyrim", cat: "본편", icon: "⚔", title: "스카이림의 영웅", mode: "single", dlc: null,
+    hint: "솔리튜드 혹은 윈드헬름의 최종 공성전을 승리로 이끌어 길었던 내전에 마침표를 찍어야 한다." },
+
+  // -------------------- [본편 모험·생활·수집 27종] --------------------
+  { id: "sideways", cat: "본편", icon: "📜", title: "샛길로", mode: "collect", target: 10, unit: "건", dlc: null,
+    hint: "큰 길만 걷기엔 스카이림의 이야기가 너무 풍성하다. 사람들의 부탁과 일반 모험 10건을 해결해 보자." },
+  { id: "hero_of_people", cat: "본편", icon: "📜", title: "민중의 영웅", mode: "collect", target: 50, unit: "건", dlc: null,
+    hint: "여관과 마을 곳곳에 흩어진 소소한 의뢰 50가지를 해결하면 민중의 신뢰가 쌓인다." },
+  { id: "hard_worker", cat: "본편", icon: "⚒", title: "성실한 일꾼", mode: "collect", target: 3, unit: "종", dlc: null,
+    hint: "장작을 패고, 광맥에서 광석을 캐며, 솥에 요리를 끓여 스카이림의 소박한 노동을 모두 경험해 보자." },
+  { id: "thief", cat: "본편", icon: "🔓", title: "도둑", mode: "collect", target: 100, unit: "회", dlc: null,
+    hint: "잠긴 자물쇠 50개를 따고 남몰래 주머니 50번을 털면 손끝의 기교가 완성된다." },
+  { id: "snake_tongue", cat: "본편", icon: "💬", title: "뱀의 혀", mode: "collect", target: 3, unit: "종", dlc: null,
+    hint: "설득, 뇌물, 협박 세 가지 화술을 모두 실전에서 성공시켜 말의 힘을 증명해 보자." },
+  { id: "blessed", cat: "본편", icon: "🪨", title: "축복받은 자", mode: "single", dlc: null,
+    hint: "스카이림 들판에 세워진 고대 선돌의 축복을 하나 이상 선택해 별자리의 가호를 받아야 한다." },
+  { id: "standing_stones", cat: "본편", icon: "🪨", title: "선돌의 순례자", mode: "collect", target: 13, unit: "곳", dlc: null,
+    hint: "스카이림 전역에 흩어진 13개의 고대 선돌을 모두 찾아내어 별자리의 순례를 마쳐야 한다." },
+  { id: "citizen", cat: "본편", icon: "🏠", title: "시민", mode: "single", dlc: null,
+    hint: "영지의 신임을 얻어 스카이림 도시에 나만의 아늑한 집 한 채를 마련해 보자." },
+  { id: "wanted", cat: "본편", icon: "⛓", title: "수배자", mode: "single", dlc: null,
+    hint: "차디찬 영지 감옥의 철창을 빠져나와 탈옥의 스릴을 한 번쯤 맛보아야 한다." },
+  { id: "married", cat: "본편", icon: "💍", title: "결혼", mode: "single", dlc: null,
+    hint: "마라의 목걸이를 걸고 평생 여정을 함께할 반려자와 리프튼 신전에서 서약을 맺어 보자." },
+  { id: "artificer", cat: "본편", icon: "⚗", title: "장인", mode: "collect", target: 3, unit: "종", dlc: null,
+    hint: "모루에서 무구를 제련하고, 마법을 부여하며, 연금술로 물약을 빚어 세 공예를 모두 익혀 보자." },
+  { id: "master_criminal", cat: "본편", icon: "⚖", title: "마스터 범죄자", mode: "collect", target: 9, unit: "영지", dlc: null, manualOnUnknown: true,
+    hint: "스카이림 9개 영지 모두에서 동시에 1,000골드 이상의 현상금이 걸리는 대담한 악명을 쌓아야 한다." },
+  { id: "golden_touch", cat: "본편", icon: "🪙", title: "황금의 손길", mode: "collect", target: 100000, unit: "G", dlc: null,
+    hint: "유적의 전리품과 거래로 10만 골드를 손에 쥐면 어떤 원정도 두렵지 않은 거부가 된다." },
+  { id: "delver", cat: "본편", icon: "🕯", title: "유적 탐사가", mode: "collect", target: 50, unit: "곳", dlc: null,
+    hint: "어두운 동굴과 고대 무덤 50곳의 끝까지 발을 들여 말끔히 정복해 보자." },
+  { id: "skill_master", cat: "본편", icon: "★", title: "기술의 정점", mode: "collect", target: 100, unit: "", dlc: null,
+    hint: "한 가지 기술을 100의 경지까지 연마하면 스카이림 역사에 남을 대가의 반열에 오른다." },
+  { id: "explorer", cat: "본편", icon: "🧭", title: "탐험가", mode: "collect", target: 100, unit: "곳", dlc: null,
+    hint: "가죽 지도 위 백지를 채워 낯선 땅 100곳을 발견하면 진정한 대탐험가의 증명이 된다." },
+  { id: "reader", cat: "본편", icon: "📚", title: "독서가", mode: "collect", target: 50, unit: "권", dlc: null,
+    hint: "유적의 서가와 여관 책상 위에 잠든 기술 서적 50권을 찾아 읽어 내려가 보자." },
+  { id: "daedric_influence", cat: "본편", icon: "☾", title: "데이드릭의 영향력", mode: "single", dlc: null,
+    hint: "오블리비언의 군주가 내리는 시련을 통과해 첫 번째 금지된 유물을 손에 넣어야 한다." },
+  { id: "oblivion_walker", cat: "본편", icon: "☾", title: "오블리비언의 보행자", mode: "collect", target: 15, unit: "개", dlc: null, failable: "daedric",
+    hint: "데이드릭 프린스들이 스카이림에 뿌려둔 15개의 금지된 유물을 단 하나도 놓치지 않고 모두 거두어야 한다." },
+  { id: "dragon_soul", cat: "본편", icon: "🐉", title: "용의 영혼", mode: "single", dlc: null,
+    hint: "쓰러진 고대 용의 영혼을 흡수해 드래곤본의 피가 깨어났음을 확인해야 한다." },
+  { id: "dragon_hunter", cat: "본편", icon: "🐉", title: "용 사냥꾼", mode: "collect", target: 20, unit: "마리", dlc: null,
+    hint: "차가운 설산 하늘을 가르는 용 20마리의 영혼을 흡수해 하늘의 전설을 써 내려가자." },
+  { id: "words_of_power", cat: "본편", icon: "🗣", title: "힘의 단어", mode: "single", dlc: null,
+    hint: "하나의 용언을 이루는 세 마디 고대 언어를 모두 깨우쳐 완전한 포효를 울려 보자." },
+  { id: "thuum_master", cat: "본편", icon: "🗣", title: "투움의 대가", mode: "collect", target: 20, unit: "종", dlc: null,
+    hint: "스카이림 곳곳의 언어벽을 찾아 20가지 용언을 익히면 대지가 그대의 목소리에 응답한다." },
+  { id: "apprentice", cat: "본편", icon: "▲", title: "견습생", mode: "collect", target: 5, unit: "Lv", dlc: null,
+    hint: "초보 모험가의 껍질을 벗고 5레벨에 도달해 본격적인 여정의 발판을 다지자." },
+  { id: "adept", cat: "본편", icon: "▲", title: "숙련자", mode: "collect", target: 10, unit: "Lv", dlc: null,
+    hint: "실전과 탐사를 거듭해 10레벨에 오르면 스카이림의 거친 길도 한결 익숙해진다." },
+  { id: "expert", cat: "본편", icon: "▲", title: "전문가", mode: "collect", target: 25, unit: "Lv", dlc: null,
+    hint: "수많은 시련을 넘어 25레벨에 다다르면 영지마다 그대의 이름이 회자되기 시작한다." },
+  { id: "master", cat: "본편", icon: "★", title: "대가", mode: "collect", target: 50, unit: "Lv", dlc: null,
+    hint: "50레벨의 높은 경지에 올라 스카이림의 산전수전을 모두 겪어낸 진정한 대가가 되자." },
+
+  // -------------------- [던가드 DLC 10종] --------------------
+  { id: "dg_awakening", cat: "던가드", icon: "🦇", title: "각성", mode: "single", dlc: "dawnguard",
+    hint: "딤할로우 지하묘지 깊은 석관에서 수천 년 잠들어 있던 고대의 존재를 깨워야 한다." },
+  { id: "dg_beyond_death", cat: "던가드", icon: "🦇", title: "죽음을 넘어", mode: "single", dlc: "dawnguard",
+    hint: "잿빛 안개가 감도는 소울 케언으로 건너가 갇혀 있던 진실과 엘더스크롤을 되찾아야 한다." },
+  { id: "dg_kindred", cat: "던가드", icon: "☀", title: "혈족의 심판", mode: "single", dlc: "dawnguard",
+    hint: "볼키하르 성채의 붉은 대결 끝에 태양을 둘러싼 오랜 예언에 종지부를 찍어야 한다." },
+  { id: "dg_lost_ages", cat: "던가드", icon: "⚙", title: "잊혀진 시대", mode: "single", dlc: "dawnguard",
+    hint: "에테리움 전쟁의 흔적을 따라 조각난 열쇠를 모아 전설의 에테리움 대장간을 찾아내야 한다." },
+  { id: "dg_soul_tear", cat: "던가드", icon: "🗣", title: "영혼 찢기", mode: "single", dlc: "dawnguard",
+    hint: "소울 케언의 고대 용 두르네비어를 스카이림 하늘에 세 번 불러내어 세 마디 용언을 모두 배워야 한다." },
+  { id: "dg_auriel_bow", cat: "던가드", icon: "🏹", title: "아우리엘의 활", mode: "single", dlc: "dawnguard",
+    hint: "잊혀진 계곡의 눈보라를 헤치고 스노우 엘프 성소에서 태양의 성물 아우리엘의 활을 들어 올려야 한다." },
+  { id: "dg_werewolf_mastered", cat: "던가드", icon: "🐺", title: "늑대인간의 극의", mode: "collect", target: 11, unit: "퍽", dlc: "dawnguard",
+    hint: "달빛 아래 야수의 본능을 끝까지 끌어올려 늑대인간 특성 11가지를 모두 깨우쳐야 한다." },
+  { id: "dg_vampire_mastered", cat: "던가드", icon: "🩸", title: "흡혈귀 군주의 극의", mode: "collect", target: 11, unit: "퍽", dlc: "dawnguard",
+    hint: "밤의 군주로서 어둠의 권능을 연마해 흡혈귀 군주 특성 11가지를 모두 습득해야 한다." },
+  { id: "dg_new_you", cat: "던가드", icon: "🪞", title: "새로운 나", mode: "single", dlc: "dawnguard",
+    hint: "리프튼 래기드 플래건의 얼굴 조각가를 찾아가 거울 속 새로운 모습으로 거듭나 보자." },
+  { id: "dg_legend", cat: "던가드", icon: "🐉", title: "전설", mode: "single", dlc: "dawnguard", manualAlways: true,
+    hint: "78의 경지에 오른 뒤 설산의 용 둥지를 순회하면 전설의 드래곤이 나타난다고 전해지나, 뒤틀린 세상에선 마주한 용이 진짜 전설인지 누구도 알 수 없다. (배지를 눌러 직접 완료 표시)" },
+
+  // -------------------- [하스파이어 DLC 5종] --------------------
+  { id: "hf_proud_parent", cat: "하스파이어", icon: "🧸", title: "자랑스러운 부모", mode: "single", dlc: "hearthfire",
+    hint: "따뜻한 침실이 마련된 집으로 갈 곳 없는 아이를 맞아들여 새로운 가족의 온기를 나누어 보자." },
+  { id: "hf_landowner", cat: "하스파이어", icon: "🪵", title: "대지주", mode: "single", dlc: "hearthfire",
+    hint: "팔크리스, 모쌀, 던스타 중 한 영지의 신임을 얻어 첫 번째 집터를 분양받아야 한다." },
+  { id: "hf_architect", cat: "하스파이어", icon: "🔨", title: "건축가", mode: "collect", target: 3, unit: "채", dlc: "hearthfire",
+    hint: "직접 목재와 석재를 날라 저택의 세 날개 별채를 모두 올려 나만의 안식처를 완성해 보자." },
+  { id: "hf_land_baron", cat: "하스파이어", icon: "🗺", title: "대영주", mode: "collect", target: 3, unit: "곳", dlc: "hearthfire",
+    hint: "팔크리스·모쌀·던스타 세 영지의 집터를 모두 사들여 스카이림 전역에 터전을 넓혀 보자." },
+  { id: "hf_master_architect", cat: "하스파이어", icon: "🏰", title: "대건축가", mode: "collect", target: 3, unit: "채", dlc: "hearthfire",
+    hint: "세 영지의 집터 모두에 세 날개 별채까지 갖춘 웅장한 저택을 세 채 완공해야 한다." },
+
+  // -------------------- [드래곤본 DLC 10종] --------------------
+  { id: "db_outlander", cat: "드래곤본", icon: "⛵", title: "이방인", mode: "single", dlc: "dragonborn",
+    hint: "윈드헬름 항구에서 돛을 올려 화산재가 날리는 미지의 섬 솔스트하임에 첫발을 디뎌야 한다." },
+  { id: "db_temple_miraak", cat: "드래곤본", icon: "👁", title: "미락의 사원", mode: "single", dlc: "dragonborn",
+    hint: "최초의 드래곤본이 남긴 기괴한 사원 깊숙이 들어가 검은 서적의 정체를 마주해야 한다." },
+  { id: "db_path_knowledge", cat: "드래곤본", icon: "📖", title: "지식의 길", mode: "single", dlc: "dragonborn",
+    hint: "텔 미스린의 마법사 넬로스와 함께 드워프 유적 은차르닥의 수문을 열어 숨겨진 서적을 찾아야 한다." },
+  { id: "db_summit_apocrypha", cat: "드래곤본", icon: "👑", title: "아포크리파의 정점", mode: "single", dlc: "dragonborn",
+    hint: "잉크빛 바다가 넘실대는 아포크리파 꼭대기에서 최초의 드래곤본 미락과의 숙명을 매듭지어야 한다." },
+  { id: "db_dragon_aspect", cat: "드래곤본", icon: "🔥", title: "용의 위상", mode: "single", dlc: "dragonborn",
+    hint: "솔스트하임에 흩어진 세 언어벽을 찾아 황금빛 갑주를 두르는 '용의 위상'을 완전히 깨우쳐야 한다." },
+  { id: "db_dragonrider", cat: "드래곤본", icon: "🐉", title: "드래곤 라이더", mode: "collect", target: 5, unit: "마리", dlc: "dragonborn",
+    hint: "의지 굴복의 용언으로 다섯 마리의 용을 길들여 타고 솔스트하임과 스카이림의 창공을 누벼 보자." },
+  { id: "db_raven_rock_owner", cat: "드래곤본", icon: "🏠", title: "레이븐 록의 주민", mode: "single", dlc: "dragonborn",
+    hint: "레이븐 록의 음모를 막아내고 의원의 감사로 세버린 저택의 새 주인이 되어야 한다." },
+  { id: "db_solstheim_explorer", cat: "드래곤본", icon: "🧭", title: "솔스트하임 탐험가", mode: "collect", target: 30, unit: "곳", dlc: "dragonborn",
+    hint: "화산재 평원부터 설원의 스칼 마을까지 솔스트하임의 30곳을 발로 누벼 지도를 완성하자." },
+  { id: "db_stalhrim_crafter", cat: "드래곤본", icon: "❄", title: "스탈림 장인", mode: "single", dlc: "dragonborn",
+    hint: "스칼 대장장이의 비밀을 지켜낸 뒤 얼어붙은 마법 광석 스탈림으로 무구를 직접 벼려내야 한다." },
+  { id: "db_hidden_knowledge", cat: "드래곤본", icon: "📚", title: "숨겨진 지식", mode: "collect", target: 5, unit: "권", dlc: "dragonborn",
+    hint: "솔스트하임 곳곳에 봉인된 5권의 검은 서적을 펼쳐 헤르메우스 모라의 금지된 지혜를 모두 엿보아야 한다." }
+];
+
+/* =========================================================================
+   4. 수동 도전과제 토글 저장/조회 (전설의 드래곤 · 현상금 확인불가 시)
+   ========================================================================= */
+function loadManualAchOverrides() {
+  try {
+    const raw = localStorage.getItem(STORAGE_MANUAL_ACH_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveManualAchOverrides(map) {
+  try {
+    localStorage.setItem(STORAGE_MANUAL_ACH_KEY, JSON.stringify(map));
+  } catch (e) { /* ignore */ }
+}
+
+function getManualAchKey(achId, data) {
+  const charKey = String(data?.character?.name || "default").trim();
+  return `${charKey}::${achId}`;
+}
+
+function toggleManualAchievement(achId) {
+  const map = loadManualAchOverrides();
+  const key = getManualAchKey(achId, currentData);
+  map[key] = !map[key];
+  saveManualAchOverrides(map);
+  currentData.achievements = buildAllAchievements(currentData);
+  rebuildBook(true);
+  setStatus(`도전과제 상태가 '${map[key] ? "완료" : "진행중"}'으로 수동 변경되었습니다.`);
+}
+/* =========================================================================
+   5. 도전과제 75종(+박물관 보너스) 상태 계산기
+   ========================================================================= */
+function buildAllAchievements(data) {
+  const states = data.achievementStates || {};
+  const ap = data.achievementProgress || {};
+  const js = data.journeyStats || {};
+  const dlc = data.installedDlc || { dawnguard: true, hearthfire: true, dragonborn: true };
+  const manual = loadManualAchOverrides();
+  const maxSkill = ap.maxSkill ?? Math.max(0, ...Object.values(data.skills || {}).map(Number));
+  const level = data.character?.level ?? 1;
+  const daedricMissed = Array.isArray(ap.daedricMissed) ? ap.daedricMissed : [];
+  const daedricHints = Array.isArray(ap.daedricHints) ? ap.daedricHints : [];
+  const dbDestroyed = Boolean(ap.darkBrotherhoodDestroyed);
+  const warHeroMissed = Boolean(ap.warHeroMissed);
+  const bountyUnknown = Boolean(js.bountyUnknown);
+  const ownedHousesCount = Object.values(data.housing?.vanilla || {}).filter(v => v === true).length;
+
+  const built = SKYRIM_ACHIEVEMENTS_75.map(def => {
+    // 1) DLC 미설치 시 확인불가
+    if (def.dlc && dlc[def.dlc] === false) {
+      return {
+        ...def,
+        status: "unknown",
+        current: 0,
+        failReason: "",
+        manualClickable: false,
+        displayHint: "해당 DLC가 설치되어 있지 않아 기록을 확인할 수 없다."
+      };
+    }
+
+    const st = states[def.id] || {};
+    let current = st.current ?? 0;
+    let done = Boolean(st.done);
+    let failed = Boolean(st.failed);
+    let failReason = st.failReason || "";
+    let status = "in_progress";
+    let displayHint = st.hint || def.hint;
+    let manualClickable = Boolean(def.manualAlways);
+
+    // 2) 공통 원시 데이터와 자동 매핑
+    if (def.id === "oblivion_walker") {
+      current = Math.max(current, ap.daedricDone ?? data.adventures?.daedric?.totalCompleted ?? 0);
+      if (current >= 15) done = true;
+      if (!done && daedricMissed.length > 0) {
+        failed = true;
+        const reasons = daedricMissed.map(code => DAEDRIC_FAIL_REASONS[code] || `${code}의 선택에서 유물을 놓쳤다.`);
+        failReason = `${reasons.join(" ")} 15종을 모두 모으려면 해당 선택 이전의 세이브로 되돌아가야 한다.`;
+      } else if (!done && daedricHints.length > 0) {
+        displayHint = `${def.hint} (남은 기운: ${daedricHints.slice(0, 2).join(", ")})`;
+      }
+    } else if (def.id === "daedric_influence") {
+      if ((ap.daedricDone ?? 0) >= 1) done = true;
+    } else if (def.id === "dragon_hunter") {
+      current = Math.max(current, js.dragonsSlain ?? 0);
+      if (current >= 20) done = true;
+    } else if (def.id === "dragon_soul") {
+      if ((js.dragonsSlain ?? 0) >= 1) done = true;
+    } else if (def.id === "explorer") {
+      current = Math.max(current, js.locationsDiscovered ?? 0);
+      if (current >= 100) done = true;
+    } else if (def.id === "golden_touch") {
+      current = Math.max(current, js.gold ?? 0);
+      if (current >= 100000) done = true;
+    } else if (def.id === "skill_master") {
+      current = Math.max(current, maxSkill);
+      if (current >= 100) done = true;
+    } else if (def.id === "apprentice") {
+      current = Math.max(current, level);
+      if (level >= 5) done = true;
+    } else if (def.id === "adept") {
+      current = Math.max(current, level);
+      if (level >= 10) done = true;
+    } else if (def.id === "expert") {
+      current = Math.max(current, level);
+      if (level >= 25) done = true;
+    } else if (def.id === "master") {
+      current = Math.max(current, level);
+      if (level >= 50) done = true;
+    } else if (def.id === "citizen") {
+      if (ownedHousesCount >= 1) done = true;
+    } else if (def.id === "hf_proud_parent") {
+      if ((js.adoptedChildren ?? 0) >= 1) done = true;
+    } else if (def.id === "sideways") {
+      current = Math.max(current, data.adventures?.side?.totalCompleted ?? 0);
+      if (current >= 10) done = true;
+    } else if (def.id === "hero_of_people") {
+      current = Math.max(current, data.adventures?.misc?.totalCompleted ?? 0);
+      if (current >= 50) done = true;
+    } else if (def.id === "reader") {
+      current = Math.max(current, js.skillBooksRead ?? js.booksRead ?? 0);
+      if (current >= 50) done = true;
+    } else if (def.id === "db_raven_rock_owner") {
+      if (data.housing?.vanilla?.solstheim === true) done = true;
+    }
+
+    // 3) 선택지 분기 실패 판정 (다크 브라더후드 파멸 / 전쟁 영웅)
+    if (def.failable === "db" && !done && dbDestroyed) {
+      failed = true;
+      failReason = "버려진 오두막에서 아스트리드를 처단해 다크 브라더후드의 불씨가 꺼졌다. 암살단의 서사를 보려면 오두막 이전의 세이브로 되돌아가야 한다.";
+    }
+    if (def.failable === "war_hero" && !done && warHeroMissed) {
+      failed = true;
+      failReason = "하이 흐로스가의 평화 협정으로 해당 요새가 전투 없이 양도되었다. 전쟁 영웅을 이루려면 평화 협정 이전의 세이브로 돌아가야 한다.";
+    }
+
+/* 수정 코드 */
+    const manualKey = getManualAchKey(def.id, data);
+
+    // 4) 전설의 드래곤 (멘트 고정 + 마우스 클릭 수동 전환)
+    if (def.id === "dg_legend") {
+      manualClickable = true;
+      if (manual[manualKey] === true) done = true;
+      else if (manual[manualKey] === false) done = false;
+      displayHint = def.hint;
+    }
+
+    // 5) 마스터 범죄자 (현상금 확인불가 시 서정적 안내 + 수동 전환 허용)
+    if (def.id === "master_criminal" && bountyUnknown) {
+      manualClickable = true;
+      if (manual[manualKey] === true) {
+        done = true;
+        current = 9;
+        status = "done";
+      } else {
+        return {
+          ...def,
+          status: "unknown",
+          current: 0,
+          failReason: "",
+          manualClickable: true,
+          displayHint: "각 영지의 현상금 관리원이 다른 사람으로 배정되어 수배 장부를 확인할 수 없다. (배지를 눌러 직접 완료 여부를 바꿀 수 있다.)"
+        };
+      }
+    }
+
+    if (done) status = "done";
+    else if (failed) status = "failed";
+    else status = "in_progress";
+
+    return {
+      ...def,
+      status,
+      current: def.mode === "collect" ? Math.min(def.target, current) : (done ? 1 : 0),
+      failReason,
+      manualClickable,
+      displayHint
+    };
+  });
+
+  // 드래곤본 박물관 설치 시 보너스 도전 1종 추가
+  const lotd = data.collections?.lotd;
+  if (lotd && lotd.total > 0) {
+    const tgt = lotd.current >= 1000 ? 2500 : 1000;
+    const done = lotd.current >= tgt;
+    built.push({
+      id: "mod_lotd_curator",
+      cat: "모드",
+      icon: "🏛",
+      title: "박물관 수석 학예사",
+      mode: "collect",
+      target: tgt,
+      unit: "점",
+      status: done ? "done" : "in_progress",
+      current: Math.min(tgt, lotd.current),
+      failReason: "",
+      manualClickable: false,
+      displayHint: done
+        ? "솔리튜드 드래곤본 박물관의 복도마다 찬란한 역사의 빛이 가득 찼다."
+        : `솔리튜드 박물관의 빈 전시대들이 여전히 주인을 기다린다. 앞으로 ${(tgt - lotd.current).toLocaleString()}점을 더 채워 보자.`
+    });
+  }
+
+  return built;
+}
+
+/* =========================================================================
+   6. 샘플 데이터 (v2.3 전체 기능 시연용)
+   ========================================================================= */
+const SAMPLE_DATA = {
+  version: "2.1.0",
+  journalTitle: "아리의 스카이림 여행기",
+  dayLabel: "제 18일차",
+  gameDate: "4E 201년 9월 난로불의 달 3일",
+  waxDate: "4E 201",
+  installedDlc: { dawnguard: true, hearthfire: true, dragonborn: true },
+  installedMods: {
+    lotd: true, hof: true, advGuild: true, vigilant: true,
+    cc_tundra: true, cc_shadowfoot: true, cc_hendraheim: true, cc_myrwatch: true,
+    cc_goldenhills: true, cc_bloodchill: false, cc_gallows: false, cc_nchuanthumz: false
+  },
+  character: {
+    name: "아리 (Ari)",
+    gender: "female",
+    race: "노드",
+    level: 24,
+    currentLocation: "알프탄드 빙하 유적",
+    topSkills: ["은신", "화술"],
+    combatStats: {
+      attackDamage: 54, armorRating: 218, magicResist: 35,
+      fireResist: 20, frostResist: 40, shockResist: 15,
+      maxHealth: 240, maxMagicka: 160, maxStamina: 210
+    },
+    equipment: {
+      rightHand: "새벽파괴자 (고급)", leftHand: "치유",
+      head: "탐험가의 모자", body: "나이팅게일 갑옷",
+      hands: "나이팅게일 장갑", feet: "나이팅게일 장화",
+      amulet: "디벨라의 목걸이", ring: "은신의 은반지"
+    },
+    blessings: {
+      companions: ["세라나", "루시엔"],
+      standingStone: "도둑의 선돌",
+      shrineBlessing: "디벨라의 축복",
+      wintersunInstalled: true,
+      wintersunDeity: "아카토쉬의 추종자",
+      wintersunFavor: 118
+    }
+  },
+  journeyStats: {
+    locationsDiscovered: 42,
+    adventuresCompleted: 30,
+    dragonsSlain: 7,
+    gold: 28450,
+    bounty: 0,
+    bountyUnknown: false,
+    adoptedChildren: 2,
+    skillBooksRead: 14
+  },
+  housing: {
+    vanilla: {
+      whiterun: true, riften: true, markarth: false, windhelm: false, solitude: false,
+      falkreath: true, morthal: false, dawnstar: false, solstheim: false
+    },
+    cc: {
+      cc_tundra: true, cc_shadowfoot: false, cc_hendraheim: false, cc_myrwatch: false,
+      cc_goldenhills: true, cc_bloodchill: null, cc_gallows: null, cc_nchuanthumz: null
+    }
+  },
+  skills: {
+    "한손 무기": 64, "양손 무기": 25, "궁술": 78, "방어": 32, "제련": 62, "중갑": 36,
+    "경갑": 71, "소매치기": 38, "자물쇠 따기": 84, "은신": 135, "연금술": 49, "화술": 112,
+    "변화 마법": 39, "소환 마법": 41, "파괴 마법": 34, "환영 마법": 55, "회복 마법": 48, "마법 부여": 66
+  },
+  collections: {
+    lotd: { current: 312, total: 7888 },
+    hof: { current: 47, total: 4692 }
+  },
+joinedFactions: [
+    { name: "드래곤본 박물관", rank: 2, rankTitle: "유물 수집가", source: "LegacyoftheDragonborn.esm" },
+    { name: "모험가 길드", rank: 3, rankTitle: "C등급 모험가", source: "HoneyPopcorn.esp" },
+    { name: "컴패니언즈", rank: 1, rankTitle: "신입 단원", source: "Skyrim.esm" },
+    { name: "바드 대학", rank: 1, rankTitle: "수습생", source: "Skyrim.esm" },
+    { name: "윈터홀드 마법대학", rank: 1, rankTitle: "견습 마법사", source: "Skyrim.esm" },
+    { name: "스텐다르의 경계자", rank: 1, rankTitle: "협력자", source: "Vigilant.esm" },
+    { name: "던가드", rank: 1, rankTitle: "뱀파이어 사냥꾼", source: "Dawnguard.esm" }
+  ],
+  location: {
+    name: "알프탄드 빙하 유적",
+    terrainType: "dwemer",
+    terrainKr: "신비로운 드워프 유적",
+    sessionDiscovered: ["알프탄드 빙하 유적", "윈터홀드 해안 동굴", "서리빛 등대", "고대 석조 성소"]
+  },
+  adventures: {
+    main: {
+      sessionCompleted: 1, totalCompleted: 6,
+      active: [
+        { name: "유르겐 윈드콜러의 나팔", objectives: [
+          { text: "우스텐그라브 깊은 곳으로 진입하기", done: true },
+          { text: "유르겐 윈드콜러의 나팔 회수하기", done: false }
+        ]},
+        { name: "각성 (던가드)", objectives: [
+          { text: "딤할로우 지하묘지 조사하기", done: false }
+        ]},
+        { name: "드래곤본 (솔스트하임)", objectives: [
+          { text: "윈드헬름 항구에서 솔스트하임행 배편 알아보기", done: false }
+        ]}
+      ],
+      newlyReceived: ["어둠 속의 칼날"],
+      completedThisSession: ["목소리의 길"]
+    },
+    daedric: {
+      sessionCompleted: 0, totalCompleted: 2,
+      active: [
+        { name: "새벽이 밝아오다", objectives: [
+          { text: "메리디아의 등불을 킬크리쓰 산 성소로 가져가기", done: false }
+        ]},
+        { name: "검은 별", objectives: [
+          { text: "아주라의 성소 아라네아와 대화하기", done: false }
+        ]},
+        { name: "데이드라의 단짝", objectives: [
+          { text: "팔크리스 성문 밖에서 길을 잃은 개 찾기", done: false }
+        ]}
+      ],
+      newlyReceived: ["새벽이 밝아오다"],
+      completedThisSession: []
+    },
+    side: {
+      sessionCompleted: 2, totalCompleted: 9,
+      active: [
+        { name: "박물관 첫 전시품 채우기", objectives: [
+          { text: "솔리튜드 드래곤본 박물관에 유물 기증하기", done: false }
+        ]},
+        { name: "사아쌀 지하 발굴", objectives: [
+          { text: "톨프디르를 따라 고대 유적 내부 살펴보기", done: false }
+        ]},
+        { name: "잃어버린 원정대의 기록", objectives: [
+          { text: "마르카스 드워프 유적의 일지 회수하기", done: false }
+        ]}
+      ],
+      newlyReceived: ["잃어버린 원정대의 기록", "사아쌀 지하 발굴"],
+      completedThisSession: ["황금 발톱", "바드 대학 입학 시험"]
+    },
+    misc: {
+      sessionCompleted: 3, totalCompleted: 13,
+      active: [
+        { name: "화이트런 여관 현상금 의뢰", objectives: [] },
+        { name: "솔리튜드 대장장이 검 전달", objectives: [] },
+        { name: "리프튼 시장 약초 10개 구해오기", objectives: [] }
+      ],
+      newlyReceived: ["솔리튜드 여관 비누 수집", "화이트런 대장장이 심부름"],
+      completedThisSession: ["리버우드 연애편지 전달", "드래곤 종착지 약초 채집", "여관 주인 현상금 의뢰"]
+    }
+  },
+  achievementProgress: {
+    daedricDone: 2,
+    daedricTotal: 15,
+    daedricMissed: [],
+    daedricHints: ["마르카스의 버려진 저택", "던스타 여관의 악몽 소문", "팔크리스 성문 앞 길목"],
+    darkBrotherhoodDestroyed: false,
+    warHeroMissed: false,
+    maxSkill: 135,
+    skillsOver100: 2
+  },
+  achievementStates: {
+    unbound: { done: true },
+    bleak_falls: { done: true },
+    way_of_voice: { done: true },
+    take_up_arms: { done: true },
+    gatekeeper: { done: true },
+    blessed: { done: true },
+    citizen: { done: true },
+    dragon_soul: { done: true },
+    daedric_influence: { done: true },
+    hf_proud_parent: { done: true },
+    hf_landowner: { done: true }
+  },
+  chronicle: [
+    { kind: "milestone", gameDate: "4E 201년 8월 17일", title: "스카이림 모험 일기장 첫 페이지", detail: "새로운 여정의 시작", tag: "start" },
+    { kind: "location", gameDate: "4E 201년 8월 17일", title: "헬겐", detail: "첫 발견", tag: "town" },
+    { kind: "location", gameDate: "4E 201년 8월 18일", title: "리버우드", detail: "첫 발견", tag: "town" },
+    { kind: "adventure", gameDate: "4E 201년 8월 18일", title: "황금 발톱", detail: "모험 수주 · 리버우드 (루칸 발레리우스)", tag: "accepted" },
+    { kind: "location", gameDate: "4E 201년 8월 19일", title: "황량한 폭포 무덤", detail: "첫 발견", tag: "nordic" },
+    { kind: "adventure", gameDate: "4E 201년 8월 19일", title: "황금 발톱", detail: "모험 완료", tag: "completed" },
+    { kind: "location", gameDate: "4E 201년 8월 20일", title: "화이트런", detail: "첫 발견", tag: "city" },
+    { kind: "adventure", gameDate: "4E 201년 8월 20일", title: "내가 필요할 때", detail: "모험 수주 · 화이트런 (알라키어 전사)", tag: "accepted" },
+    { kind: "adventure", gameDate: "4E 201년 8월 21일", title: "팔크리스 영주 만나기", detail: "모험 수주 · 화이트런 인근 (독서: 팔크리스 영주의 편지)", tag: "accepted" },
+    { kind: "adventure", gameDate: "4E 201년 8월 21일", title: "드래곤의 비상", detail: "모험 완료", tag: "completed" },
+    { kind: "location", gameDate: "4E 201년 8월 22일", title: "솔리튜드", detail: "첫 발견", tag: "city" },
+    { kind: "location", gameDate: "4E 201년 8월 22일", title: "드래곤본 박물관", detail: "첫 발견", tag: "city" },
+    { kind: "adventure", gameDate: "4E 201년 8월 25일", title: "목소리의 길", detail: "모험 완료", tag: "completed" },
+    { kind: "location", gameDate: "4E 201년 9월 1일", title: "서리빛 등대", detail: "첫 발견", tag: "coast" },
+    { kind: "location", gameDate: "4E 201년 9월 3일", title: "알프탄드 빙하 유적", detail: "첫 발견", tag: "dwemer" }
+  ]
+};
+
+/* =========================================================================
+   7. DLL 원본 JSON / 제미나이 JSON 정규화 (미설치 모드·DLC 자동 분기 포함)
+   ========================================================================= */
+function pickFactionComment(meta, isJoined, rank, collection) {
+  if (collection && collection.total > 0) {
+    if (collection.current >= 500) return meta.high;
+    if (collection.current >= 50) return meta.mid;
+    if (collection.current > 0) return meta.early;
+    return isJoined ? meta.early : meta.unjoined;
+  }
+  if (!isJoined) return meta.unjoined;
+  if (rank >= 5) return meta.high;
+  if (rank >= 2) return meta.mid;
+  return meta.early;
+}
+
+function normalizeJournalData(raw) {
+  const data = JSON.parse(JSON.stringify(raw || {}));
+  const charName = data.character?.name || "도바킨";
+  const level = data.character?.level ?? 1;
+  const topSkills = data.character?.topSkills || Object.entries(data.skills || {})
+    .sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  const epithetAuto = getEpithetInfo(topSkills);
+
+  data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`;
+  data.dayLabel = data.dayLabel || "제 1일차";
+  data.gameDate = data.gameDate || "4E 201년";
+  data.waxDate = data.waxDate || "4E 201";
+
+  data.installedDlc = {
+    dawnguard: data.installedDlc?.dawnguard !== false,
+    hearthfire: data.installedDlc?.hearthfire !== false,
+    dragonborn: data.installedDlc?.dragonborn !== false
+  };
+
+  // 미설치 모드 자동 추정 (installedMods가 없으면 collections / joinedFactions 기준으로 추론)
+  const joinedList = Array.isArray(data.joinedFactions) ? data.joinedFactions : [];
+  const hasJoinedName = (kw) => joinedList.some(jf => String(jf.name || "").includes(kw));
+  const rawMods = data.installedMods || {};
+  data.installedMods = {
+    ...rawMods,
+    lotd: rawMods.lotd ?? ((data.collections?.lotd?.total ?? 0) > 0 || hasJoinedName("박물관")),
+    hof: rawMods.hof ?? ((data.collections?.hof?.total ?? 0) > 0 || hasJoinedName("망각의 전당")),
+    advGuild: rawMods.advGuild ?? hasJoinedName("모험가 길드"),
+    vigilant: rawMods.vigilant ?? hasJoinedName("경계자"),
+    dawnguard: data.installedDlc.dawnguard
+  };
+
+  const rawStats = data.character?.combatStats || {};
+  const rawEquip = data.character?.equipment || {};
+  const rawBless = data.character?.blessings || {};
+
+  data.character = {
+    name: charName,
+    gender: data.character?.gender || "female",
+    race: data.character?.race || "노드",
+    level,
+    currentLocation: data.character?.currentLocation || "스카이림",
+    topSkills,
+    title: data.character?.title || epithetAuto.title,
+    titleDesc: data.character?.titleDesc || epithetAuto.desc,
+    portraitBase64: data.character?.portraitBase64 || "",
+    combatStats: {
+      attackDamage: rawStats.attackDamage ?? 0,
+      armorRating: rawStats.armorRating ?? 0,
+      magicResist: rawStats.magicResist ?? 0,
+      fireResist: rawStats.fireResist ?? 0,
+      frostResist: rawStats.frostResist ?? 0,
+      shockResist: rawStats.shockResist ?? 0,
+      maxHealth: rawStats.maxHealth ?? 100,
+      maxMagicka: rawStats.maxMagicka ?? 100,
+      maxStamina: rawStats.maxStamina ?? 100
+    },
+    equipment: {
+      rightHand: rawEquip.rightHand || "",
+      leftHand: rawEquip.leftHand || "",
+      head: rawEquip.head || "",
+      body: rawEquip.body || "",
+      hands: rawEquip.hands || "",
+      feet: rawEquip.feet || "",
+      amulet: rawEquip.amulet || "",
+      ring: rawEquip.ring || ""
+    },
+    blessings: {
+      companions: Array.isArray(rawBless.companions) ? rawBless.companions : [],
+      standingStone: rawBless.standingStone || "",
+      shrineBlessing: rawBless.shrineBlessing || "",
+      wintersunInstalled: Boolean(rawBless.wintersunInstalled || rawBless.wintersunDeity),
+      wintersunDeity: rawBless.wintersunDeity || "",
+      wintersunFavor: rawBless.wintersunFavor ?? -1
+    }
+  };
+
+  const adv = data.adventures || {};
+  const normBucket = (b) => {
+    const src = b || {};
+    let activeList = [];
+    if (Array.isArray(src.active)) activeList = src.active;
+    else if (src.active && src.active.name) activeList = [src.active];
+    return {
+      sessionCompleted: src.sessionCompleted ?? 0,
+      totalCompleted: src.totalCompleted ?? 0,
+      active: activeList,
+      newlyReceived: Array.isArray(src.newlyReceived) ? src.newlyReceived : [],
+      completedThisSession: Array.isArray(src.completedThisSession) ? src.completedThisSession : []
+    };
+  };
+  data.adventures = {
+    main: normBucket(adv.main),
+    daedric: normBucket(adv.daedric),
+    side: normBucket(adv.side),
+    misc: normBucket(adv.misc)
+  };
+
+  const grandTotalAdv = data.adventures.main.totalCompleted + data.adventures.daedric.totalCompleted +
+                        data.adventures.side.totalCompleted + data.adventures.misc.totalCompleted;
+  const rawJS = data.journeyStats || {};
+  data.journeyStats = {
+    locationsDiscovered: rawJS.locationsDiscovered ?? (data.chronicle || []).filter(c => c.kind === "location").length,
+    adventuresCompleted: rawJS.adventuresCompleted ?? grandTotalAdv,
+    dragonsSlain: rawJS.dragonsSlain ?? 0,
+    gold: rawJS.gold ?? 0,
+    bounty: rawJS.bounty ?? 0,
+    bountyUnknown: Boolean(rawJS.bountyUnknown),
+    adoptedChildren: rawJS.adoptedChildren ?? 0,
+    skillBooksRead: rawJS.skillBooksRead ?? rawJS.booksRead ?? 0
+  };
+
+  // 주택 데이터 정규화 (null/undefined + DLC·CC 미설치 -> 확인불가)
+  const rawHouseV = data.housing?.vanilla || {};
+  const rawHouseC = data.housing?.cc || {};
+  const normV = {};
+  for (const h of VANILLA_DLC_HOUSES) {
+    if (h.dlc && data.installedDlc[h.dlc] === false) normV[h.id] = null;
+    else if (typeof rawHouseV[h.id] === "boolean") normV[h.id] = rawHouseV[h.id];
+    else normV[h.id] = (h.dlc ? null : false);
+  }
+  const normC = {};
+  for (const h of CC_HOUSES) {
+    if (data.installedMods[h.ccKey] === false || typeof rawHouseC[h.id] !== "boolean") {
+      normC[h.id] = null; // CC 미설치 혹은 추적 불가 -> 확인불가
+    } else {
+      normC[h.id] = rawHouseC[h.id];
+    }
+  }
+  data.housing = { vanilla: normV, cc: normC };
+
+  // 세력 목록 자동 분기 생성 (미설치 모드 세력은 자동 제외!)
+  if (!Array.isArray(data.factions) || data.factions.length === 0) {
+    const usedNames = new Set();
+    const built = [];
+    const lotdCol = data.collections?.lotd;
+    const hofCol = data.collections?.hof;
+
+    for (const meta of CORE_FACTION_META) {
+      const matched = joinedList.find(jf => jf.name.includes(meta.key) || meta.key.includes(jf.name));
+      // 설치되지 않은 모드 세력은 자동 스킵
+      if (meta.modKey && !data.installedMods[meta.modKey] && !matched) continue;
+      // 양자택일 세력(던가드/볼키하르, 제국군/스톰클록)은 미가입 시 페이지 과밀 방지용으로 가입 시에만 표시
+      if (meta.optionalUntilJoined && !matched) continue;
+
+      let collection = null;
+      if (meta.key === "드래곤본 박물관" && lotdCol && lotdCol.total > 0) {
+        collection = { label: "박물관 전시 현황", current: lotdCol.current, total: lotdCol.total };
+      } else if (meta.key === "망각의 전당" && hofCol && hofCol.total > 0) {
+        collection = { label: "전당 전시 현황", current: hofCol.current, total: hofCol.total };
+      }
+
+      const isActive = Boolean(matched) || (collection && collection.current > 0);
+      if (matched) usedNames.add(matched.name);
+
+      built.push({
+        name: meta.key,
+        status: matched ? (matched.rankTitle || `랭크 ${matched.rank}`) : (collection && collection.current > 0 ? "전시 진행 중" : "미가입"),
+        badge: isActive ? (meta.key.includes("박물관") ? "gold" : meta.key.includes("망각") ? "plum" : "green") : "muted",
+        icon: meta.icon,
+        collection,
+        comment: clampText(pickFactionComment(meta, Boolean(matched), matched?.rank ?? 0, collection), 74),
+        speaker: meta.defaultSpeaker
+      });
+    }
+
+    for (const jf of joinedList) {
+      if (usedNames.has(jf.name)) continue;
+      usedNames.add(jf.name);
+      const firstChar = jf.name.trim().charAt(0) || "세";
+      built.push({
+        name: jf.name,
+        status: jf.rankTitle ? `${jf.rankTitle} (랭크 ${jf.rank})` : `가입 · 랭크 ${jf.rank}`,
+        badge: "blue",
+        icon: firstChar,
+        comment: clampText(`"${charName}의 활약은 우리 ${jf.name} 안에서도 자주 화제가 되곤 하지."`, 74),
+        speaker: `${jf.name} (${jf.source || "모드 세력"})`
+      });
+    }
+
+    data.factions = built;
+  } else {
+    // 제미나이 JSON으로 들어온 세력 대사도 넘침 방지 글자수 제한
+    data.factions = data.factions.map(f => ({
+      ...f,
+      comment: clampText(f.comment || "", 78)
+    }));
+  }
+
+  const loc = data.location || {};
+  const terrainType = loc.terrainType || "wilds";
+  const locName = loc.name || data.character.currentLocation || "스카이림 야외";
+  const genderKey = isFemaleChar(data) ? "female" : "male";
+  const memoPack = (TERRAIN_MEMO_TEMPLATES[terrainType] || TERRAIN_MEMO_TEMPLATES.wilds)[genderKey];
+  const memoFn = hashPick(memoPack, locName + data.dayLabel);
+
+  data.location = {
+    name: locName,
+    terrainType,
+    terrainKr: loc.terrainKr || "스카이림의 대지",
+    note: loc.note || memoFn(locName),
+    sessionDiscovered: Array.isArray(loc.sessionDiscovered) ? loc.sessionDiscovered : [],
+    diary: []
+  };
+
+  if (Array.isArray(loc.diary) && loc.diary.length > 0) {
+    data.location.diary = loc.diary.map(String);
+  } else if (typeof loc.diary === "string" && loc.diary.trim().length > 0) {
+    data.location.diary = loc.diary.trim().split(/\n+/).map(s => s.trim()).filter(Boolean);
+  } else {
+    data.location.diary = buildOfflineDiary(data);
+  }
+
+  data.achievements = buildAllAchievements(data);
+  data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locName);
+  data.chronicle = Array.isArray(data.chronicle) ? data.chronicle : [];
+  return data;
+}
+
+/* =========================================================================
+   8. 상태 변수 & 유틸리티
+   ========================================================================= */
+let currentData = normalizeJournalData(SAMPLE_DATA);
+let customPortraitUrl = EMBEDDED_PORTRAIT_DATA || "";
+let spreads = [];
+let sectionIndex = {};
+let activeSpreadIdx = 0;
+
+let achFilter = "all";       // all | active | done | 본편 | 던가드 | 하스파이어 | 드래곤본
+let chronCategory = "all";   // all | location | adventure
+let chronSort = "latest";    // latest | oldest
+let isRealIngame = false;
+
+(function initSavedPortrait() {
+  if (!customPortraitUrl) {
+    try {
+      const saved = localStorage.getItem(STORAGE_PORTRAIT_KEY);
+      if (saved) customPortraitUrl = saved;
+    } catch (e) { /* ignore */ }
+  }
+})();
+
+function getActivePortraitUrl() {
+  return customPortraitUrl || currentData?.character?.portraitBase64 || "";
+}
+
+function esc(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function sanitizeName(s) {
+  return String(s || "스카이림").replace(/[\\/:*?"<>|\s]+/g, "_");
+}
+
+function setStatus(msg) {
+  const el = document.getElementById("statusToast");
+  if (el) el.textContent = msg;
+}
+
+/* =========================================================================
+   9. 세력 좌우 대칭 5칸 배치기
+   ========================================================================= */
+function buildBalancedFactionSpreads(factions) {
+  const PER_PAGE = 5;
+  const withCol = factions.filter(f => f.collection && f.collection.total > 0);
+  const plain = factions.filter(f => !(f.collection && f.collection.total > 0));
+
+  withCol.sort((a, b) => {
+    const score = (x) => x.name.includes("드래곤본 박물관") ? 0 : x.name.includes("망각의 전당") ? 1 : 2;
+    return score(a) - score(b);
+  });
+
+  const spreadPages = [];
+  const colQueue = [...withCol];
+  const plainQueue = [...plain];
+
+  while (colQueue.length > 0 || plainQueue.length > 0) {
+    const left = [];
+    const right = [];
+    if (colQueue.length > 0) left.push(colQueue.shift());
+    if (colQueue.length > 0) right.push(colQueue.shift());
+
+    while (left.length < PER_PAGE && plainQueue.length > 0) left.push(plainQueue.shift());
+    while (right.length < PER_PAGE && plainQueue.length > 0) right.push(plainQueue.shift());
+    while (left.length < PER_PAGE && colQueue.length > 0) left.push(colQueue.shift());
+    while (right.length < PER_PAGE && colQueue.length > 0) right.push(colQueue.shift());
+
+    spreadPages.push({ left, right });
+  }
+  if (spreadPages.length === 0) spreadPages.push({ left: [], right: [] });
+  return spreadPages;
+}
+
+/* =========================================================================
+   10. 개별 카드 HTML 조립 함수들
+   ========================================================================= */
+function buildEquipCell(slotLabel, itemName) {
+  const clean = (itemName || "").trim();
+  return `
+    <div class="equip-item">
+      <span class="equip-slot">${esc(slotLabel)}</span>
+      <span class="equip-name ${clean ? "" : "empty"}" title="${esc(clean || "미착용")}">${esc(clean || "—")}</span>
+    </div>`;
+}
+
+function buildHouseChip(label, state) {
+  if (state === true) {
+    return `<div class="house-chip owned" title="${esc(label)} · 보유"><span class="house-chip-name">${esc(label)}</span><span class="house-chip-st">보유</span></div>`;
+  }
+  if (state === false) {
+    return `<div class="house-chip unowned" title="${esc(label)} · 미보유"><span class="house-chip-name">${esc(label)}</span><span class="house-chip-st">미보유</span></div>`;
+  }
+  return `<div class="house-chip unknown" title="${esc(label)} · 확인불가"><span class="house-chip-name">${esc(label)}</span><span class="house-chip-st">확인불가</span></div>`;
+}
+
+function buildFactionCardHtml(f) {
+  let colHtml = "";
+  const hasCol = Boolean(f.collection && f.collection.total > 0);
+  if (hasCol) {
+    const pct = Math.min(100, Math.round((f.collection.current / f.collection.total) * 1000) / 10);
+    colHtml = `
+      <div class="collection-box">
+        <div class="collection-row">
+          <span class="collection-label">${esc(f.collection.label || "전시 현황")}</span>
+          <span class="collection-nums">${f.collection.current.toLocaleString()} / ${f.collection.total.toLocaleString()} (${pct}%)</span>
+        </div>
+        <div class="collection-track">
+          <div class="collection-fill" style="width:${Math.max(pct, f.collection.current > 0 ? 1.5 : 0)}%"></div>
+        </div>
+      </div>`;
+  }
+  const badgeClass = `badge-${f.badge || "muted"}`;
+  return `
+    <div class="faction-card ${hasCol ? "has-collection" : ""}">
+      <div class="faction-card-head">
+        <div class="faction-title-wrap">
+          <span class="faction-emblem">${esc(f.icon || f.name.charAt(0))}</span>
+          <span class="faction-name">${esc(f.name)}</span>
+        </div>
+        <span class="badge ${badgeClass}">${esc(f.status || "미가입")}</span>
+      </div>
+      ${colHtml}
+      <div class="faction-comment">${esc(clampText(f.comment || "", 78))}</div>
+      <div class="faction-speaker">— ${esc(f.speaker || f.name)}</div>
+    </div>`;
+}
+
+function buildQuestBlockHtml(q, maxObjs = 2) {
+  const objs = (q.objectives || []).slice(0, maxObjs).map(o =>
+    `<div class="quest-obj ${o.done ? "done" : ""}" title="${esc(o.text)}">${o.done ? "☑" : "☐"} ${esc(o.text)}</div>`
+  ).join("");
+  return `
+    <div class="quest-block">
+      <div class="quest-name">진행 중 · ${esc(q.name)}</div>
+      ${objs}
+    </div>`;
+}
+
+function buildAdvCardHtml(title, bucket, headClass, maxActiveShown) {
+  let activeHtml = "";
+  if (maxActiveShown > 0) {
+    if (bucket.active.length > 0) {
+      const shown = bucket.active.slice(0, maxActiveShown);
+      const moreCount = bucket.active.length - shown.length;
+      activeHtml = shown.map(q => buildQuestBlockHtml(q, shown.length === 1 ? 3 : 2)).join("");
+      if (moreCount > 0) {
+        activeHtml += `<div class="quest-obj" style="color:var(--accent-crimson);font-weight:700">+ 진행 중인 모험 ${moreCount}건 (다음 장에서 계속)</div>`;
+      }
+    } else {
+      activeHtml = `<div class="quest-obj">현재 진행 중인 모험이 없습니다.</div>`;
+    }
+  }
+
+  const newly = bucket.newlyReceived.length > 0
+    ? bucket.newlyReceived.slice(0, 3).map(x => `• ${esc(x)}`).join("<br/>")
+    : "—";
+  const done = bucket.completedThisSession.length > 0
+    ? bucket.completedThisSession.slice(0, 3).map(x => `• ${esc(x)}`).join("<br/>")
+    : "—";
+
+/* 수정 코드 */
+  const totalEncountered = Math.max(
+    bucket.totalCompleted + bucket.active.length,
+    Number(bucket.totalAvailable) || 0
+  );
+  return `
+    <div class="adv-card">
+      <div class="adv-card-head ${headClass}">
+        <span class="adv-head-title">${esc(title)}</span>
+        <span class="adv-head-stat">누적 완료 ${bucket.totalCompleted} / 전체 ${totalEncountered}</span>
+      </div>
+      <div class="adv-card-body">
+        ${activeHtml}
+        <div class="adv-mini-grid">
+          <div><div class="adv-mini-label">새로 마주한 모험</div>${newly}</div>
+          <div><div class="adv-mini-label">이번 여정 완료</div>${done}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function buildAchievementCardHtml(a) {
+  const isCollect = a.mode === "collect";
+  const cur = Number(a.current) || 0;
+  const tgt = Math.max(1, Number(a.target) || 1);
+  const pct = Math.min(100, Math.round((cur / tgt) * 100));
+
+  let cardCls = "";
+  let badgeCls = "badge-muted";
+  let badgeText = "진행중";
+
+  if (a.status === "done") {
+    cardCls = "done";
+    badgeCls = "badge-gold";
+    badgeText = "완료";
+  } else if (a.status === "failed") {
+    cardCls = "failed";
+    badgeCls = "badge-crimson";
+    badgeText = "실패";
+  } else if (a.status === "unknown") {
+    cardCls = "unknown";
+    badgeCls = "badge-warn";
+    badgeText = "확인불가";
+  } else {
+    badgeCls = "badge-muted";
+    badgeText = isCollect ? `${pct}%` : "진행중";
+  }
+
+  const clickAttr = a.manualClickable
+    ? `onclick="toggleManualAchievement('${esc(a.id)}')" title="클릭하여 완료/진행중 상태를 직접 변경할 수 있습니다"`
+    : "";
+  const clickCls = a.manualClickable ? "badge-clickable" : "";
+  const badgePrefix = a.manualClickable ? "✎ " : "";
+
+  let progressHtml = "";
+  if (isCollect && a.status !== "unknown") {
+    const unit = a.unit || "";
+    const ratioText = `${cur.toLocaleString()}${unit} / ${tgt.toLocaleString()}${unit}`;
+    progressHtml = `
+      <div class="ach-progress-row">
+        <div class="ach-track"><div class="ach-fill" style="width:${Math.max(pct, cur > 0 ? 3 : 0)}%"></div></div>
+        <span class="ach-ratio">${esc(ratioText)}</span>
+      </div>`;
+  }
+
+  const failHtml = (a.status === "failed" && a.failReason)
+    ? `<div class="ach-fail-reason">✕ ${esc(a.failReason)}</div>`
+    : "";
+
+  return `
+    <div class="ach-card ${cardCls}">
+      <div class="ach-head">
+        <div class="ach-title-wrap">
+          <span class="ach-icon">${esc(a.icon || "✦")}</span>
+          <span class="ach-title" title="${esc(a.title)}">${esc(a.title)}</span>
+          <span class="ach-cat-tag">${esc(a.cat)}</span>
+        </div>
+        <span class="badge ${badgeCls} ${clickCls}" ${clickAttr}>${badgePrefix}${badgeText}</span>
+      </div>
+      ${progressHtml}
+      <div class="ach-hint" title="${esc(a.displayHint)}">${esc(a.displayHint)}</div>
+      ${failHtml}
+    </div>`;
+}
+
+/* 수정 코드 */
+function formatChronicleDetail(rawDetail) {
+  let txt = String(rawDetail || "").trim();
+  if (!txt) return "";
+  // '모험 수주' 문구 제거 -> 위치와 NPC/수주 방법만 남김
+  txt = txt.replace(/^모험\s*수주\s*(?:·|-)?\s*/i, "").trim();
+  if (!txt) return "";
+  const parts = txt.split("·").map(s => s.trim()).filter(Boolean);
+  return parts.map((p, idx) => {
+    const m = p.match(/^(.*?)\s*\((.+)\)$/);
+    const piece = m
+      ? `${esc(m[1])} <span class="chronicle-source">(${esc(m[2])})</span>`
+      : esc(p);
+    return (idx > 0 ? `<span class="chronicle-sep">◆</span>` : "") + piece;
+  }).join("");
+}
+
+function buildChronicleRowHtml(item) {
+  const kindLabel = item.kind === "location" ? "발견" : item.kind === "adventure" ? "모험" : "기록";
+  const kindCls = item.kind === "location" ? "location" : item.kind === "adventure" ? "adventure" : "milestone";
+  const isAccepted = item.tag === "accepted" || /^모험\s*수주/i.test(String(item.detail || ""));
+  const cleanDetail = formatChronicleDetail(item.detail);
+  const rawDetailClean = String(item.detail || "").replace(/^모험\s*수주\s*(?:·|-)?\s*/i, "").trim();
+  const tooltip = rawDetailClean ? `${item.title} · ${rawDetailClean}` : item.title;
+
+  if (isAccepted && cleanDetail) {
+    return `
+      <div class="chronicle-row is-accepted">
+        <span class="chronicle-kind ${kindCls}">${kindLabel}</span>
+        <span class="chronicle-date">${esc(item.gameDate)}</span>
+        <div class="chronicle-stack" title="${esc(tooltip)}">
+          <div class="chronicle-title">${esc(item.title)}</div>
+          <div class="chronicle-detail">${cleanDetail}</div>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="chronicle-row">
+      <span class="chronicle-kind ${kindCls}">${kindLabel}</span>
+      <span class="chronicle-date">${esc(item.gameDate)}</span>
+      <div class="chronicle-inline" title="${esc(tooltip)}">
+        <span class="chronicle-title">${esc(item.title)}</span>${cleanDetail ? `<span class="chronicle-sep">·</span><span class="chronicle-detail">${cleanDetail}</span>` : ""}
+      </div>
+    </div>`;
+}
+/* =========================================================================
+   11. 전체 책자 동적 페이지 생성기
+   ========================================================================= */
+function buildAllSpreads(data) {
+  const list = [];
+  let pageNum = 1;
+  sectionIndex = {};
+
+  // ---- [1] 기본 정보 + 주요 능력치 & 보유 주택(바닐라/DLC/CC) ----
+  sectionIndex.profile = list.length;
+  const topSet = new Set(data.character.topSkills || []);
+  const skillEntries = Object.entries(data.skills || {});
+  const hasMaster255 = skillEntries.some(([, v]) => Number(v) >= 255);
+  const hasOver100 = skillEntries.some(([, v]) => Number(v) > 100);
+  const skillHeaderNote = hasMaster255
+    ? "★ 주력 2종 · 100↑ 초월 · 255 마스터"
+    : (hasOver100 ? "★ 주력 2종 · 100 초과 황금 초월" : "★ 주력 2종 · 스카이림 18개 기술");
+
+  const skillsHtml = skillEntries.map(([name, val]) => {
+    const num = Math.max(0, Number(val) || 0);
+    const isTop = topSet.has(name);
+    const isMaster = num >= 255;
+    const isOver = num > 100 && !isMaster;
+    const basePct = Math.min(100, num);
+    const overPct = isOver ? Math.min(100, Math.round(((num - 100) / 155) * 100)) : 0;
+    const tierCls = isMaster ? "is-master255" : (isOver ? "is-over100" : "");
+    const tierTag = isMaster
+      ? '<span class="master-tag">마스터</span>'
+      : (isOver ? '<span class="over-tag">초월</span>' : "");
+    const tierBar = isMaster
+      ? `<div class="skill-fill-master" style="width:100%"></div>`
+      : (isOver ? `<div class="skill-fill-over" style="width:${Math.max(overPct, 4)}%"></div>` : "");
+    return `
+      <div class="skill-item ${isTop ? "is-top" : ""} ${tierCls}">
+        <div class="skill-top">
+          <span class="skill-name">${isTop ? "★ " : ""}${esc(name)}</span>
+          <span class="skill-val">${tierTag}${num}</span>
+        </div>
+        <div class="skill-track">
+          <div class="skill-fill" style="width:${basePct}%"></div>
+          ${tierBar}
+        </div>
+      </div>`;
+  }).join("");
+
+  const portraitUrl = getActivePortraitUrl();
+  const portraitInner = portraitUrl
+    ? `<img src="${portraitUrl}" alt="초상화" />`
+    : `<div class="portrait-placeholder-label">캐릭터 초상화 자리</div>
+       <div class="portrait-placeholder-sub">상단 [초상화 넣기] 후<br/>[HTML 저장]으로 영구 박제</div>`;
+
+  const cs = data.character.combatStats || {};
+  const eq = data.character.equipment || {};
+  const bl = data.character.blessings || {};
+  const js = data.journeyStats || {};
+
+  const compText = bl.companions && bl.companions.length > 0 ? bl.companions.join(", ") : "홀로 여행 중";
+  const stoneText = bl.standingStone || "—";
+  const shrineText = bl.shrineBlessing || "—";
+  const faithInstalled = Boolean(bl.wintersunInstalled);
+  const faithText = !faithInstalled
+    ? "미설치"
+    : (bl.wintersunDeity
+        ? `${bl.wintersunDeity}${bl.wintersunFavor >= 0 ? ` (${bl.wintersunFavor}%)` : ""}`
+        : "섬기는 신 없음");
+
+  const bountyDisplay = js.bountyUnknown
+    ? `<span class="kpi-val unknown">확인불가</span>`
+    : `<span class="kpi-val ${js.bounty > 0 ? "crimson" : ""}">${(js.bounty ?? 0).toLocaleString()}G</span>`;
+
+  const adoptedDisplay = `${(js.adoptedChildren ?? 0)}명`;
+
+  // 주택 현황 칩
+  const vanillaHouseChips = VANILLA_DLC_HOUSES.map(h =>
+    buildHouseChip(`${h.hold}·${h.name}`, data.housing?.vanilla?.[h.id])
+  ).join("");
+  const ccHouseChips = CC_HOUSES.map(h =>
+    buildHouseChip(h.name, data.housing?.cc?.[h.id])
+  ).join("");
+
+  const allHouseVals = [
+    ...Object.values(data.housing?.vanilla || {}),
+    ...Object.values(data.housing?.cc || {})
+  ];
+  const ownedTotalCnt = allHouseVals.filter(v => v === true).length;
+  const hasUnknownHouse = allHouseVals.some(v => v === null || typeof v === "undefined");
+  const housingNoteText = hasUnknownHouse
+    ? `보유 ${ownedTotalCnt}채 (미설치 확인불가)`
+    : `보유 ${ownedTotalCnt} / ${allHouseVals.length}채`;
+
+  const p1Left = `
+    <div class="page page-left">
+      <div class="page-header-row">
+        <div>
+          <div class="journal-main-title">${esc(data.journalTitle)}</div>
+          <div class="journal-sub-date">날짜 · ${esc(data.gameDate)}</div>
+        </div>
+        <div class="day-stamp-box">${esc(data.dayLabel)}</div>
+      </div>
+      <div class="profile-top-grid">
+        <div class="portrait-polaroid">
+          <div class="portrait-frame">${portraitInner}</div>
+          <div class="portrait-caption-row">
+            <span>${esc(data.character.name)}</span>
+            <strong>Lv. ${data.character.level}</strong>
+          </div>
+        </div>
+        <div class="profile-info-col">
+          <div class="info-row"><span class="info-label">이름</span><span class="info-value">${esc(data.character.name)}</span></div>
+          <div class="info-row"><span class="info-label">종족</span><span class="info-value">${esc(data.character.race)} (${isFemaleChar(data) ? "여" : "남"})</span></div>
+          <div class="info-row"><span class="info-label">레벨</span><span class="info-value">Lv. ${data.character.level}</span></div>
+          <div class="info-row"><span class="info-label">현재 위치</span><span class="info-value">${esc(data.character.currentLocation)}</span></div>
+          <div class="title-box">
+            <div class="title-box-head">
+              <span class="title-box-label">이명</span>
+              <span class="badge badge-crimson">${esc((data.character.topSkills || []).join(" + "))}</span>
+            </div>
+            <div class="character-epithet">${esc(data.character.title)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="gear-stats-panel">
+        <div class="combat-stats-strip">
+          <div class="stat-chip accent-red"><span class="stat-chip-label">공격력</span><span class="stat-chip-val">${cs.attackDamage ?? 0}</span></div>
+          <div class="stat-chip"><span class="stat-chip-label">방어력</span><span class="stat-chip-val">${cs.armorRating ?? 0}</span></div>
+          <div class="stat-chip accent-blue"><span class="stat-chip-label">마법 저항</span><span class="stat-chip-val">${cs.magicResist ?? 0}%</span></div>
+          <div class="stat-chip accent-red"><span class="stat-chip-label">체력</span><span class="stat-chip-val">${cs.maxHealth ?? 100}</span></div>
+          <div class="stat-chip accent-blue"><span class="stat-chip-label">매지카</span><span class="stat-chip-val">${cs.maxMagicka ?? 100}</span></div>
+          <div class="stat-chip accent-green"><span class="stat-chip-label">지구력</span><span class="stat-chip-val">${cs.maxStamina ?? 100}</span></div>
+        </div>
+
+        <div class="equipment-box">
+          <div class="equipment-box-head">
+            <span>⚔ 현재 착용 장비</span>
+            <span class="header-note">화염 ${cs.fireResist ?? 0}% · 냉기 ${cs.frostResist ?? 0}% · 전격 ${cs.shockResist ?? 0}%</span>
+          </div>
+          <div class="equipment-grid">
+            ${buildEquipCell("오른손", eq.rightHand)}
+            ${buildEquipCell("왼손", eq.leftHand)}
+            ${buildEquipCell("투구", eq.head)}
+            ${buildEquipCell("갑옷", eq.body)}
+            ${buildEquipCell("장갑", eq.hands)}
+            ${buildEquipCell("신발", eq.feet)}
+            ${buildEquipCell("목걸이", eq.amulet)}
+            ${buildEquipCell("반지", eq.ring)}
+          </div>
+        </div>
+
+        <div class="blessings-box">
+          <div class="blessing-row"><span class="blessing-label">동행 동료</span><span class="blessing-val" title="${esc(compText)}">${esc(compText)}</span></div>
+          <div class="blessing-row"><span class="blessing-label">선돌 가호</span><span class="blessing-val" title="${esc(stoneText)}">${esc(stoneText)}</span></div>
+          <div class="blessing-row"><span class="blessing-label">신단 축복</span><span class="blessing-val" title="${esc(shrineText)}">${esc(shrineText)}</span></div>
+          <div class="blessing-row"><span class="blessing-label">윈터선 신앙</span><span class="blessing-val ${faithInstalled ? "" : "muted"}" title="${esc(faithText)}">${esc(faithText)}</span></div>
+        </div>
+
+        <div class="journey-kpi-strip">
+          <div class="kpi-card"><span class="kpi-label">발견한 곳</span><span class="kpi-val">${(js.locationsDiscovered ?? 0).toLocaleString()}곳</span></div>
+          <div class="kpi-card"><span class="kpi-label">마친 모험</span><span class="kpi-val">${(js.adventuresCompleted ?? 0).toLocaleString()}건</span></div>
+          <div class="kpi-card"><span class="kpi-label">처치한 용</span><span class="kpi-val crimson">${(js.dragonsSlain ?? 0).toLocaleString()}마리</span></div>
+          <div class="kpi-card"><span class="kpi-label">소지 골드</span><span class="kpi-val gold">${(js.gold ?? 0).toLocaleString()}G</span></div>
+          <div class="kpi-card"><span class="kpi-label">현재 현상금</span>${bountyDisplay}</div>
+          <div class="kpi-card"><span class="kpi-label">입양 자녀</span><span class="kpi-val">${adoptedDisplay}</span></div>
+        </div>
+      </div>
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  const p1Right = `
+    <div class="page page-right">
+      <div class="page-header-row">
+        <span class="section-pill">주요 능력치</span>
+        <span class="header-note">${skillHeaderNote}</span>
+      </div>
+      <div class="skills-grid">${skillsHtml}</div>
+
+      <div class="housing-box">
+        <div class="housing-box-head">
+          <span>🏠 영지별 보유 주택 (본편 · DLC · CC)</span>
+          <span class="header-note">${housingNoteText}</span>
+        </div>
+        <div class="housing-sublabel">바닐라 &amp; 공식 DLC (하스파이어 · 드래곤본)</div>
+        <div class="housing-grid">${vanillaHouseChips}</div>
+        <div class="housing-sublabel">크리에이션 클럽 (CC 주택)</div>
+        <div class="housing-grid cc-grid">${ccHouseChips}</div>
+      </div>
+
+      <div class="epithet-lore-box">
+        <div class="epithet-lore-head">
+          <div class="epithet-lore-title">✦ ${esc(data.character.title)}</div>
+          <span class="epithet-lore-tag">이명 해설</span>
+        </div>
+        <div class="epithet-lore-body">${esc(data.character.titleDesc)}</div>
+      </div>
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  list.push({ group: "profile", label: "기본 정보", left: p1Left, right: p1Right });
+
+  // ---- [2+] 세력 관계 ----
+  sectionIndex.factions = list.length;
+  const totalFactions = data.factions.length;
+  const balancedSpreads = buildBalancedFactionSpreads(data.factions);
+  const factionSpreadCount = balancedSpreads.length;
+
+  for (let s = 0; s < factionSpreadCount; s++) {
+    const { left: leftItems, right: rightItems } = balancedSpreads[s];
+    const subTag = factionSpreadCount > 1 ? ` (${s + 1}/${factionSpreadCount})` : "";
+    const isLastSpread = (s === factionSpreadCount - 1);
+    const showNoticeCard = isLastSpread && rightItems.length < 5;
+
+    const fLeft = `
+      <div class="page page-left">
+        <div class="page-header-row">
+          <span class="section-pill">세력 관계${subTag}</span>
+          <span class="header-note">표시 세력 ${totalFactions}곳 · 설치 모드 자동 감지</span>
+        </div>
+        <div class="faction-list">
+          ${leftItems.map(buildFactionCardHtml).join("")}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    const fRight = `
+      <div class="page page-right">
+        <div class="page-header-row">
+          <span class="section-pill">세력 관계 계속</span>
+          <span class="header-note">각 세력 NPC 회자체 평판</span>
+        </div>
+        <div class="faction-list">
+          ${rightItems.map(buildFactionCardHtml).join("")}
+          ${showNoticeCard ? `<div class="faction-card notice-slot">새로운 길드나 설치된 모드 세력에 합류하면 자동으로 채워집니다.</div>` : ""}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    list.push({ group: "factions", label: `세력${subTag}`, left: fLeft, right: fRight });
+  }
+
+  // ---- [3] 새로 발견한 장소 + 탐험가 여정 일지 ----
+  sectionIndex.location = list.length;
+  const discoveredList = data.location.sessionDiscovered.length > 0
+    ? data.location.sessionDiscovered
+    : [data.location.name];
+
+  const maxChips = 11;
+  const shownLocs = discoveredList.slice(0, maxChips);
+  const extraLocCount = discoveredList.length - shownLocs.length;
+  const locChips = shownLocs.map((n) => {
+    const isMain = n === data.location.name;
+    return `<li class="loc-chip ${isMain ? "is-featured" : ""}">${isMain ? "✦ " : "🧭 "}${esc(n)}</li>`;
+  }).join("") + (extraLocCount > 0
+    ? `<li class="loc-chip" style="background:rgba(154,124,82,0.18);font-weight:700;">+ 외 ${extraLocCount}곳 (여정의 발자취 참고)</li>`
+    : "");
+
+  const locLeft = `
+    <div class="page page-left">
+      <div class="page-header-row">
+        <span class="section-pill">새로 발견한 장소</span>
+        <span class="header-note">이번 여정 발자취 ${discoveredList.length}곳</span>
+      </div>
+      <div class="visited-panel">
+        <div class="featured-loc-banner">
+          <div>
+            <div class="featured-loc-kicker">이번 여정의 대표 발견지</div>
+            <div class="featured-loc-name">${esc(data.location.name)}</div>
+          </div>
+          <span class="badge badge-gold">${esc(data.location.terrainKr)}</span>
+        </div>
+        <div>
+          <div class="visited-subhead">이번 여정에서 새로 발걸음이 닿은 곳</div>
+          <ul class="session-locs-list" style="margin-top:7px">${locChips}</ul>
+        </div>
+      </div>
+      <div class="memo-card">
+        <div class="memo-title">✎ 여정의 메모 — ${esc(data.location.name)}</div>
+        <div class="memo-body">${esc(data.location.note)}</div>
+        <div class="memo-sign">— ${esc(data.gameDate)} · ${esc(data.character.name)}</div>
+      </div>
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  const diaryParasHtml = (data.location.diary || []).map(p => `<p>${esc(p)}</p>`).join("");
+  const locRight = `
+    <div class="page page-right">
+      <div class="page-header-row">
+        <span class="section-pill">탐험가 여정 일지</span>
+        <span class="header-note">방문지·모험·동행을 엮은 현장 일지</span>
+      </div>
+      <div class="diary-sheet">
+        <div class="diary-headline">${esc(data.dayLabel)}, 스카이림 여정의 기록</div>
+        <div class="diary-paragraphs">${diaryParasHtml}</div>
+        <div class="diary-footer">
+          <span>발견 지점: ${esc(discoveredList.slice(0, 3).join(" · "))}${discoveredList.length > 3 ? ` 외 ${discoveredList.length - 3}곳` : ""}</span>
+          <span>기록자 · ${esc(data.character.name)}</span>
+        </div>
+      </div>
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  list.push({ group: "location", label: "발견 장소", left: locLeft, right: locRight });
+
+  // ---- [4+] 모험 일지 (운명의 서사 / 오블리비언의 속삭임 / 스카이림의 이야기 진행중 + 초과 시 자동 페이지 증식!) ----
+  sectionIndex.adventures = list.length;
+/* 수정 코드 */
+  const grandTotal = data.adventures.main.totalCompleted + data.adventures.daedric.totalCompleted +
+                     data.adventures.side.totalCompleted + data.adventures.misc.totalCompleted;
+  const grandActive = data.adventures.main.active.length + data.adventures.daedric.active.length +
+                      data.adventures.side.active.length + data.adventures.misc.active.length;
+  const grandAll = grandTotal + grandActive;
+
+  const advLeft = `
+    <div class="page page-left">
+      <div class="page-header-row">
+        <span class="section-pill">모험 일지</span>
+        <span class="badge badge-crimson">누적 완료 ${grandTotal} / 전체 ${grandAll}</span>
+      </div>
+      ${buildAdvCardHtml("✦ 운명의 서사 (메인 / DLC / 대형 여정)", data.adventures.main, "main", 2)}
+      ${buildAdvCardHtml("✦ 오블리비언의 속삭임 (데이드릭)", data.adventures.daedric, "daedric", 2)}
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  const advRight = `
+    <div class="page page-right">
+      <div class="page-header-row">
+        <span class="section-pill">스카이림의 이야기 및 의뢰</span>
+        <span class="header-note">이야기 진행 현황 · 소소한 의뢰 요약</span>
+      </div>
+      ${buildAdvCardHtml("❖ 스카이림의 이야기 (길드 / 일반)", data.adventures.side, "side", 2)}
+      ${buildAdvCardHtml("❖ 소소한 의뢰 (기타)", data.adventures.misc, "misc", 0)}
+      <div class="closing-footer">
+        <div class="closing-quote">${esc(data.closingNote)}</div>
+        <div class="wax-seal">${esc(data.waxDate)}</div>
+      </div>
+      <div class="page-footer-num">— ${pageNum++} —</div>
+    </div>`;
+
+  list.push({ group: "adventures", label: "모험 일지", left: advLeft, right: advRight });
+
+  // 진행 중 모험 초과분 자동 증식 페이지 (잘림 원천 차단)
+  const overflowQuests = [];
+  for (const q of data.adventures.main.active.slice(2)) overflowQuests.push({ catLabel: "운명의 서사", cls: "main", q });
+  for (const q of data.adventures.daedric.active.slice(2)) overflowQuests.push({ catLabel: "오블리비언의 속삭임", cls: "daedric", q });
+  for (const q of data.adventures.side.active.slice(2)) overflowQuests.push({ catLabel: "스카이림의 이야기", cls: "side", q });
+
+  if (overflowQuests.length > 0) {
+    const perOvPage = 4;
+    const perOvSpread = perOvPage * 2;
+    const ovSpreads = Math.ceil(overflowQuests.length / perOvSpread);
+    for (let o = 0; o < ovSpreads; o++) {
+      const start = o * perOvSpread;
+      const lItems = overflowQuests.slice(start, start + perOvPage);
+      const rItems = overflowQuests.slice(start + perOvPage, start + perOvSpread);
+      const renderOvCards = (arr) => arr.map(item => `
+        <div class="adv-card">
+          <div class="adv-card-head ${item.cls}">
+            <span class="adv-head-title">${esc(item.catLabel)}</span>
+            <span class="adv-head-stat">진행 중</span>
+          </div>
+          <div class="adv-card-body">${buildQuestBlockHtml(item.q, 3)}</div>
+        </div>`).join("");
+
+      const oLeft = `
+        <div class="page page-left">
+          <div class="page-header-row">
+            <span class="section-pill">진행 중 모험 계속 (${o + 1}/${ovSpreads})</span>
+            <span class="header-note">누적 모험 자동 분할 기록</span>
+          </div>
+          ${renderOvCards(lItems)}
+          <div class="page-footer-num">— ${pageNum++} —</div>
+        </div>`;
+
+      const oRight = `
+        <div class="page page-right">
+          <div class="page-header-row">
+            <span class="section-pill">진행 중 모험 계속</span>
+            <span class="header-note">잘림 없이 모든 모험 보존</span>
+          </div>
+          ${rItems.length > 0 ? renderOvCards(rItems) : `<div class="memo-card">추가 진행 중인 모험이 여기에 자동으로 이어서 기록됩니다.</div>`}
+          <div class="page-footer-num">— ${pageNum++} —</div>
+        </div>`;
+
+      list.push({ group: "adventures", label: `모험 일지 (${o + 2})`, left: oLeft, right: oRight });
+    }
+  }
+
+  // ---- [5+] 전설의 도전 (스카이림 공식 도전과제 75종+ · 필터 + 실패 사유 + 수동 토글) ----
+  sectionIndex.achievements = list.length;
+  const allAchs = data.achievements || [];
+  const totalDoneAch = allAchs.filter(a => a.status === "done").length;
+  const totalFailAch = allAchs.filter(a => a.status === "failed").length;
+
+  const filteredAchs = allAchs.filter(a => {
+    if (achFilter === "all") return true;
+    if (achFilter === "active") return a.status === "in_progress" || a.status === "failed" || a.status === "unknown";
+    if (achFilter === "done") return a.status === "done";
+    return a.cat === achFilter;
+  });
+
+  const achFilterDefs = [
+    { key: "all", label: `전체(${allAchs.length})` },
+    { key: "active", label: "진행·실패" },
+    { key: "done", label: `완료(${totalDoneAch})` },
+    { key: "본편", label: "본편" },
+    { key: "던가드", label: "던가드" },
+    { key: "하스파이어", label: "하스파이어" },
+    { key: "드래곤본", label: "드래곤본" }
+  ];
+  const achFilterBarHtml = `
+    <div class="filter-bar">
+      <div class="filter-group">
+        ${achFilterDefs.map(d =>
+          `<button class="filter-btn ${achFilter === d.key ? "active" : ""}" onclick="setAchFilter('${d.key}')">${d.label}</button>`
+        ).join("")}
+      </div>
+    </div>`;
+
+  const perAchPage = 6;
+  const perAchSpread = perAchPage * 2;
+  const achSpreadCount = Math.max(1, Math.ceil(filteredAchs.length / perAchSpread));
+
+  for (let i = 0; i < achSpreadCount; i++) {
+    const startIdx = i * perAchSpread;
+    const leftAchs = filteredAchs.slice(startIdx, startIdx + perAchPage);
+    const rightAchs = filteredAchs.slice(startIdx + perAchPage, startIdx + perAchSpread);
+    const subTag = achSpreadCount > 1 ? ` (${i + 1}/${achSpreadCount})` : "";
+
+    const aLeft = `
+      <div class="page page-left">
+        <div class="page-header-row">
+          <span class="section-pill">전설의 도전${subTag}</span>
+          <span class="badge badge-gold">완료 ${totalDoneAch}/${allAchs.length}${totalFailAch > 0 ? ` · 실패 ${totalFailAch}` : ""}</span>
+        </div>
+        ${achFilterBarHtml}
+        <div class="ach-list">
+          ${leftAchs.length > 0
+            ? leftAchs.map(buildAchievementCardHtml).join("")
+            : `<div class="memo-card">선택한 조건에 해당하는 도전과제가 없습니다.</div>`}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    const aRight = `
+      <div class="page page-right">
+        <div class="page-header-row">
+          <span class="section-pill">전설의 도전 계속</span>
+          <span class="header-note">수집은 % · 단일은 진행중/완료/실패 · ✎는 클릭 변경</span>
+        </div>
+        <div class="ach-list">
+          ${rightAchs.map(buildAchievementCardHtml).join("")}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    list.push({ group: "achievements", label: `도전과제${subTag}`, left: aLeft, right: aRight });
+  }
+
+  // ---- [6+] 여정의 발자취 (무한 증식 연대기 · 대분류 3종 × 하위 정렬 2종 = 5종 필터) ----
+  sectionIndex.chronicle = list.length;
+  let filteredChron = (data.chronicle || []).filter(c => {
+    if (chronCategory === "all") return true;
+    return c.kind === chronCategory;
+  });
+  if (chronSort === "latest") {
+    filteredChron = [...filteredChron].reverse();
+  }
+
+  const chronFilterBarHtml = `
+    <div class="filter-bar">
+      <div class="filter-group">
+        <button class="filter-btn ${chronCategory === "all" ? "active" : ""}" onclick="setChronFilter('all', null)">전체</button>
+        <button class="filter-btn ${chronCategory === "location" ? "active" : ""}" onclick="setChronFilter('location', null)">발견</button>
+        <button class="filter-btn ${chronCategory === "adventure" ? "active" : ""}" onclick="setChronFilter('adventure', null)">모험</button>
+      </div>
+      <div class="filter-group">
+        <button class="filter-btn sub-sort ${chronSort === "latest" ? "active" : ""}" onclick="setChronFilter(null, 'latest')">최신순</button>
+        <button class="filter-btn sub-sort ${chronSort === "oldest" ? "active" : ""}" onclick="setChronFilter(null, 'oldest')">시간순</button>
+      </div>
+    </div>`;
+
+  const perChronPage = 10;
+  const perChronSpread = perChronPage * 2;
+  const totalChron = filteredChron.length;
+  const chronSpreadCount = Math.max(1, Math.ceil(totalChron / perChronSpread));
+
+  for (let c = 0; c < chronSpreadCount; c++) {
+    const startIdx = c * perChronSpread;
+    const leftRows = filteredChron.slice(startIdx, startIdx + perChronPage);
+    const rightRows = filteredChron.slice(startIdx + perChronPage, startIdx + perChronSpread);
+    const subTag = chronSpreadCount > 1 ? ` (${c + 1}/${chronSpreadCount})` : "";
+
+    const cLeft = `
+      <div class="page page-left">
+        <div class="page-header-row">
+          <span class="section-pill">여정의 발자취${subTag}</span>
+          <span class="header-note">표시 ${totalChron}건 / 전체 ${data.chronicle.length}건</span>
+        </div>
+        ${chronFilterBarHtml}
+        <div class="chronicle-list">
+          ${leftRows.length > 0
+            ? leftRows.map(buildChronicleRowHtml).join("")
+            : `<div class="memo-card">해당 조건의 연대기 기록이 아직 없습니다. 새 장소를 발견하거나 모험을 진행하면 자동으로 쌓입니다.</div>`}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    const cRight = `
+      <div class="page page-right">
+        <div class="page-header-row">
+          <span class="section-pill">연대기 기록 계속</span>
+          <span class="header-note">SKSE 코세이브 연동 · 무한 확장 페이지</span>
+        </div>
+        <div class="chronicle-list">
+          ${rightRows.map(buildChronicleRowHtml).join("")}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    list.push({ group: "chronicle", label: `연대기${subTag}`, left: cLeft, right: cRight });
+  }
+
+  return list;
+}
+
+/* =========================================================================
+   12. 필터 & 책장 렌더링 · 해상도 자동 스케일링
+   ========================================================================= */
+function setAchFilter(nextFilter) {
+  achFilter = nextFilter;
+  rebuildBook(false);
+  jumpSpread(sectionIndex.achievements);
+}
+
+function setChronFilter(cat, sort) {
+  if (cat !== null) chronCategory = cat;
+  if (sort !== null) chronSort = sort;
+  rebuildBook(false);
+  jumpSpread(sectionIndex.chronicle);
+}
+
+function makeSpreadDom(spreadObj) {
+  const el = document.createElement("div");
+  el.className = "book-spread";
+  el.innerHTML = `
+    <div class="corner-brass corner-tl"></div>
+    <div class="corner-brass corner-tr"></div>
+    <div class="corner-brass corner-bl"></div>
+    <div class="corner-brass corner-br"></div>
+    <div class="ribbon-bookmark"></div>
+    <div class="parchment-book">
+      <div class="spine-crease"></div>
+      ${spreadObj.left}
+      ${spreadObj.right}
+    </div>`;
+  return el;
+}
+
+function renderTabs() {
+  const tabsEl = document.getElementById("bookmarkTabs");
+  const curGroup = spreads[activeSpreadIdx]?.group;
+  const achs = currentData.achievements || [];
+  const achDone = achs.filter(a => a.status === "done").length;
+
+  const defs = [
+    { key: "profile",      title: "기본 정보", idx: sectionIndex.profile, count: null },
+    { key: "factions",     title: "세력 관계", idx: sectionIndex.factions, count: `${currentData.factions.length}곳` },
+    { key: "location",     title: "발견 장소", idx: sectionIndex.location, count: null },
+    { key: "adventures",   title: "모험 일지", idx: sectionIndex.adventures, count: null },
+    { key: "achievements", title: "전설의 도전", idx: sectionIndex.achievements, count: `${achDone}/${achs.length}` },
+    { key: "chronicle",    title: "여정의 발자취", idx: sectionIndex.chronicle, count: `${currentData.chronicle.length}건` }
+  ];
+
+  tabsEl.innerHTML = defs.map(d => {
+    const isAct = d.key === curGroup;
+    const badge = d.count ? `<span class="tab-count">${d.count}</span>` : "";
+    return `<button class="tab-btn ${isAct ? "active" : ""}" onclick="jumpSpread(${d.idx})">${d.title}${badge}</button>`;
+  }).join("");
+}
+
+function renderActiveSpread() {
+  const mount = document.getElementById("activeSpreadMount");
+  mount.innerHTML = "";
+  if (spreads[activeSpreadIdx]) {
+    mount.appendChild(makeSpreadDom(spreads[activeSpreadIdx]));
+  }
+  document.getElementById("navPrev").classList.toggle("disabled", activeSpreadIdx <= 0);
+  document.getElementById("navNext").classList.toggle("disabled", activeSpreadIdx >= spreads.length - 1);
+  document.getElementById("spreadCounterText").textContent =
+    `${activeSpreadIdx + 1} / ${spreads.length} 펼침 (${spreads[activeSpreadIdx]?.label || ""})`;
+  renderTabs();
+  applyResponsiveScale();
+}
+
+function rebuildBook(keepPage = false) {
+  spreads = buildAllSpreads(currentData);
+  if (!keepPage || activeSpreadIdx >= spreads.length) {
+    activeSpreadIdx = 0;
+  }
+  renderActiveSpread();
+}
+
+function goSpread(delta) {
+  const next = activeSpreadIdx + delta;
+  if (next >= 0 && next < spreads.length) {
+    activeSpreadIdx = next;
+    renderActiveSpread();
+  }
+}
+
+function jumpSpread(idx) {
+  if (idx >= 0 && idx < spreads.length) {
+    activeSpreadIdx = idx;
+    renderActiveSpread();
+  }
+}
+
+function applyResponsiveScale() {
+  const stage = document.getElementById("scaleStage");
+  if (!stage) return;
+  const inGame = document.body.classList.contains("ingame-mode");
+  const baseW = 1210;
+  const baseH = 770;
+  if (inGame) {
+    const sx = (window.innerWidth * 0.94) / baseW;
+    const sy = (window.innerHeight * 0.92) / baseH;
+    const scale = Math.min(1.35, Math.max(0.55, Math.min(sx, sy)));
+    stage.style.transform = `scale(${scale.toFixed(3)})`;
+  } else {
+    const sx = (window.innerWidth - 28) / baseW;
+    const scale = sx < 1 ? Math.max(0.55, sx) : 1;
+    stage.style.transform = scale < 1 ? `scale(${scale.toFixed(3)})` : "none";
+  }
+}
+window.addEventListener("resize", applyResponsiveScale);
+
+/* =========================================================================
+   13. 모험 호외 (1장 세로 포스터 생성 및 미리보기)
+   ========================================================================= */
+function buildPosterHtml(data) {
+  const portraitUrl = getActivePortraitUrl();
+  const portraitInner = portraitUrl
+    ? `<img src="${portraitUrl}" alt="초상화" />`
+    : `<span>초상화 미등록</span>`;
+
+  const cs = data.character.combatStats || {};
+  const eq = data.character.equipment || {};
+  const js = data.journeyStats || {};
+  const bl = data.character.blessings || {};
+  const topSet = new Set(data.character.topSkills || []);
+
+  // 가입된 세력 우선으로 최대 7개까지 꽉 채움
+  const topFactions = [...(data.factions || [])]
+    .sort((a, b) => {
+      const aJoined = a.status && a.status !== "미가입" ? 0 : 1;
+      const bJoined = b.status && b.status !== "미가입" ? 0 : 1;
+      return aJoined - bJoined;
+    })
+    .slice(0, 7);
+
+  const factionsHtml = topFactions.map(f => `
+    <div style="background:rgba(244,234,212,0.72);border:1px solid rgba(154,124,82,0.4);border-radius:6px;padding:7px 10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2.5px;">
+        <strong style="font-family:var(--font-sans);font-size:12.5px;">${esc(f.name)}</strong>
+        <span class="badge badge-${f.badge || "muted"}">${esc(f.status)}</span>
+      </div>
+      <div style="font-family:var(--font-serif);font-size:11.5px;color:var(--ink-sub);line-height:1.36;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(clampText(f.comment, 62))}</div>
+    </div>`).join("");
+
+  const buildPosterEquipCell = (slotLabel, itemName) => {
+    const clean = (itemName || "").trim();
+    return `
+      <div class="poster-equip-item">
+        <strong class="poster-equip-slot">${esc(slotLabel)}</strong>
+        <span class="poster-equip-name ${clean ? "" : "empty"}" title="${esc(clean || "미착용")}">${esc(clean || "—")}</span>
+      </div>`;
+  };
+
+  const skillsHtml = Object.entries(data.skills || {}).map(([name, val]) => {
+    const n = Math.max(0, Number(val) || 0);
+    const isTop = topSet.has(name);
+    const isMaster = n >= 255;
+    const isOver = n > 100 && !isMaster;
+    const pct = Math.min(100, n);
+    return `
+      <div class="poster-skill-row ${isTop ? "top" : ""} ${isOver || isMaster ? "over" : ""}">
+        <div class="poster-skill-top">
+          <span>${isTop ? "★" : ""}${esc(name)}</span>
+          <span>${n}</span>
+        </div>
+        <div class="poster-skill-bar"><div class="poster-skill-fill" style="width:${pct}%"></div></div>
+      </div>`;
+  }).join("");
+
+  // 진행 중인 모험들: PPT 시안 기준 (상위 3개 분류 좌우 1개씩 + 소소한 의뢰 2열×2줄 최대 4개)
+  const renderQuestCell = (badgeText, badgeCls, q) => {
+    if (!q) return `<div class="poster-quest-cell"></div>`;
+    const objs = (q.objectives || []).slice(0, 2).map(o =>
+      `<div class="poster-quest-obj ${o.done ? "done" : ""}" title="${esc(o.text)}">${o.done ? "☑" : "☐"} ${esc(o.text)}</div>`
+    ).join("");
+    return `
+      <div class="poster-quest-cell">
+        <div class="poster-quest-head">
+          <span class="badge ${badgeCls}">${badgeText}</span>
+          <span class="poster-quest-name" title="${esc(q.name)}">${esc(q.name)}</span>
+        </div>
+        ${objs}
+      </div>`;
+  };
+
+  const renderQuestCategoryRow = (badgeText, badgeCls, activeList) => {
+    const items = Array.isArray(activeList) ? activeList : [];
+    if (items.length === 0) {
+      return `
+        <div class="poster-quest-head">
+          <span class="badge ${badgeCls}">${badgeText}</span>
+          <span style="font-family:var(--font-sans);font-size:11.5px;color:var(--ink-muted);">현재 진행 중인 모험이 없습니다.</span>
+        </div>`;
+    }
+    return `
+      <div class="poster-quest-row">
+        ${renderQuestCell(badgeText, badgeCls, items[0])}
+        ${renderQuestCell(badgeText, badgeCls, items[1] || null)}
+      </div>`;
+  };
+
+  const renderMiscQuestGrid = (activeList) => {
+    const items = Array.isArray(activeList) ? activeList.slice(0, 4) : [];
+    if (items.length === 0) {
+      return `
+        <div class="poster-quest-head">
+          <span class="badge badge-green">소소한 의뢰</span>
+          <span style="font-family:var(--font-sans);font-size:11.5px;color:var(--ink-muted);">현재 진행 중인 의뢰가 없습니다.</span>
+        </div>`;
+    }
+    return `
+      <div class="poster-misc-grid">
+        ${items.map(q => `
+          <div class="poster-quest-head">
+            <span class="badge badge-green">소소한 의뢰</span>
+            <span class="poster-quest-name" title="${esc(q.name)}">${esc(q.name)}</span>
+          </div>`).join("")}
+      </div>`;
+  };
+
+  const achAll = data.achievements || [];
+  const achDone = achAll.filter(a => a.status === "done").length;
+  const achFail = achAll.filter(a => a.status === "failed").length;
+  const ownedHouseCount = [
+    ...Object.values(data.housing?.vanilla || {}),
+    ...Object.values(data.housing?.cc || {})
+  ].filter(v => v === true).length;
+
+  // 윈터선 설치 시 '신앙', 미설치 시 바닐라 '축복' 자동 표시
+  const faithOrBlessLabel = bl.wintersunInstalled ? "신앙" : "축복";
+  const faithOrBlessVal = bl.wintersunInstalled
+    ? (bl.wintersunDeity
+        ? `${bl.wintersunDeity}${bl.wintersunFavor >= 0 ? `(${bl.wintersunFavor}%)` : ""}`
+        : "없음")
+    : (bl.shrineBlessing || "없음");
+
+  const bubbleMsg = isFemaleChar(data)
+    ? `"오늘도 스카이림 곳곳을 신나게 누볐어! 내일엔 또 어떤 반짝이는 이야기가 기다릴까?"`
+    : `"거친 스카이림의 바람 속에서도 발걸음은 멈추지 않는다. 오늘의 기록을 여기에 남긴다."`;
+
+  return `
+    <div class="poster-sheet" id="posterSheetNode">
+      <div class="poster-top-header">
+        <div>
+          <div class="poster-main-title">${esc(data.journalTitle)}</div>
+          <div class="poster-subtitle">${esc(data.gameDate)} · 현재 위치: ${esc(data.character.currentLocation)}</div>
+        </div>
+        <div class="poster-stamp-group">
+          <div class="poster-quote-bubble">${bubbleMsg}</div>
+          <div class="poster-day-pill">${esc(data.dayLabel)}</div>
+        </div>
+      </div>
+
+      <div class="poster-body-grid">
+        <!-- 왼쪽 컬럼: 초상화 / 세력 평가 요약 / 장비·전투·동행 -->
+        <div class="poster-col">
+          <div class="poster-portrait-wrap">
+            <div class="poster-portrait-img">${portraitInner}</div>
+            <div class="poster-portrait-cap">
+              <span>${esc(data.character.name)}</span>
+              <span>Lv. ${data.character.level} ${esc(data.character.race)}(${isFemaleChar(data) ? "여" : "남"})</span>
+            </div>
+          </div>
+
+          <div class="poster-card" style="flex:1;">
+            <span class="poster-card-title">세력 평가 요약</span>
+            <div style="display:flex;flex-direction:column;gap:7px;">${factionsHtml}</div>
+          </div>
+
+          <div class="poster-card">
+            <span class="poster-card-title">장비 · 전투 · 동행</span>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:4px;">
+              <div class="poster-kpi-box"><div class="k-l">공격력</div><div class="k-v">${cs.attackDamage ?? 0}</div></div>
+              <div class="poster-kpi-box"><div class="k-l">방어력</div><div class="k-v">${cs.armorRating ?? 0}</div></div>
+              <div class="poster-kpi-box"><div class="k-l">마법저항</div><div class="k-v">${cs.magicResist ?? 0}%</div></div>
+            </div>
+            <div class="poster-equip-grid">
+              ${buildPosterEquipCell("오른손", eq.rightHand)}
+              ${buildPosterEquipCell("왼손", eq.leftHand)}
+              ${buildPosterEquipCell("투구", eq.head)}
+              ${buildPosterEquipCell("갑옷", eq.body)}
+              ${buildPosterEquipCell("장갑", eq.hands)}
+              ${buildPosterEquipCell("신발", eq.feet)}
+              ${buildPosterEquipCell("목걸이", eq.amulet)}
+              ${buildPosterEquipCell("반지", eq.ring)}
+            </div>
+            <div class="poster-meta-list">
+              <div class="poster-meta-row-full">
+                <strong class="poster-meta-label">동행</strong>
+                <span class="poster-meta-val" title="${esc((bl.companions || []).join(", ") || "홀로 여행 중")}">${esc((bl.companions || []).join(", ") || "홀로 여행 중")}</span>
+              </div>
+              <div class="poster-meta-row-2col">
+                <div class="poster-meta-cell">
+                  <strong class="poster-meta-label">선돌</strong>
+                  <span class="poster-meta-val" title="${esc(bl.standingStone || "—")}">${esc(bl.standingStone || "—")}</span>
+                </div>
+                <div class="poster-meta-cell">
+                  <strong class="poster-meta-label">${faithOrBlessLabel}</strong>
+                  <span class="poster-meta-val" title="${esc(faithOrBlessVal)}">${esc(faithOrBlessVal)}</span>
+                </div>
+              </div>
+              <div class="poster-meta-row-2col">
+                <div class="poster-meta-cell">
+                  <strong class="poster-meta-label">보유주택</strong>
+                  <span class="poster-meta-val">${ownedHouseCount}채</span>
+                </div>
+                <div class="poster-meta-cell">
+                  <strong class="poster-meta-label">입양자녀</strong>
+                  <span class="poster-meta-val">${js.adoptedChildren ?? 0}명</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 오른쪽 컬럼: 기본 정보 & 여정 지표 / 18스킬 / 진행 중인 모험들 / 현장 메모 -->
+        <div class="poster-col">
+          <div class="poster-card">
+            <span class="poster-card-title">기본 정보 &amp; 여정 지표</span>
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:1px dashed rgba(126,100,68,0.35);padding-bottom:7px;">
+              <div style="font-family:var(--font-title);font-size:21px;color:var(--accent-crimson);">✦ ${esc(data.character.title)}</div>
+              <span class="badge badge-crimson">${esc((data.character.topSkills || []).join(" + "))}</span>
+            </div>
+            <div style="font-family:var(--font-serif);font-size:12.8px;color:var(--ink-sub);line-height:1.55;">${esc(data.character.titleDesc)}</div>
+            <div class="poster-kpi-grid">
+              <div class="poster-kpi-box"><div class="k-l">발견한 곳</div><div class="k-v">${(js.locationsDiscovered ?? 0).toLocaleString()}곳</div></div>
+              <div class="poster-kpi-box"><div class="k-l">마친 모험</div><div class="k-v">${(js.adventuresCompleted ?? 0).toLocaleString()}건</div></div>
+              <div class="poster-kpi-box"><div class="k-l">처치한 용</div><div class="k-v" style="color:var(--accent-crimson);">${(js.dragonsSlain ?? 0).toLocaleString()}마리</div></div>
+              <div class="poster-kpi-box"><div class="k-l">소지 골드</div><div class="k-v" style="color:#8c5a08;">${(js.gold ?? 0).toLocaleString()}G</div></div>
+              <div class="poster-kpi-box"><div class="k-l">현재 현상금</div><div class="k-v">${js.bountyUnknown ? "확인불가" : `${(js.bounty ?? 0).toLocaleString()}G`}</div></div>
+              <div class="poster-kpi-box"><div class="k-l">전설의 도전</div><div class="k-v">${achDone}/${achAll.length}${achFail > 0 ? ` (실패 ${achFail})` : ""}</div></div>
+            </div>
+          </div>
+
+          <div class="poster-card">
+            <span class="poster-card-title">주요 능력치 (스카이림 18개 기술)</span>
+            <div class="poster-skills-grid">${skillsHtml}</div>
+          </div>
+
+          <div class="poster-card">
+            <span class="poster-card-title">진행 중인 모험들</span>
+            <div class="poster-quest-rows">
+              ${renderQuestCategoryRow("운명의 서사", "badge-crimson", data.adventures.main.active)}
+              ${renderQuestCategoryRow("오블리비언의 속삭임", "badge-plum", data.adventures.daedric.active)}
+              ${renderQuestCategoryRow("스카이림의 이야기", "badge-blue", data.adventures.side.active)}
+              ${renderMiscQuestGrid(data.adventures.misc.active)}
+            </div>
+          </div>
+
+          <div class="poster-card" style="flex:1;">
+            <span class="poster-card-title">대표 발견지 &amp; 현장 여정 메모</span>
+            <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(235,220,190,0.58);padding:8px 12px;border-radius:6px;border:1px solid rgba(185,147,82,0.5);">
+              <strong style="font-family:var(--font-title);font-size:18px;">🧭 ${esc(data.location.name)}</strong>
+              <span class="badge badge-gold">${esc(data.location.terrainKr)}</span>
+            </div>
+            <div style="font-family:var(--font-serif);font-size:13.5px;line-height:1.72;color:var(--ink-main);">${esc(data.location.note)}</div>
+            <div style="font-family:var(--font-serif);font-size:12.6px;line-height:1.68;color:var(--ink-sub);margin-top:4px;">${esc((data.location.diary || [])[0] || "")}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="poster-footer">
+        <div class="poster-footer-quote">${esc(data.closingNote)}</div>
+        <div class="wax-seal">${esc(data.waxDate)}</div>
+      </div>
+    </div>`;
+}
+
+function openPosterModal() {
+  const modal = document.getElementById("posterModal");
+  const mount = document.getElementById("posterMount");
+  mount.innerHTML = buildPosterHtml(currentData);
+  modal.classList.add("open");
+}
+
+function closePosterModal() {
+  document.getElementById("posterModal").classList.remove("open");
+}
+
+/* =========================================================================
+   14. 오프라인 안전장치: JPG 저장 시점에만 html-to-image 지연 로드
+   ========================================================================= */
+function ensureHtmlToImage() {
+  return new Promise((resolve, reject) => {
+    if (typeof window.htmlToImage !== "undefined") {
+      resolve(window.htmlToImage);
+      return;
+    }
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.min.js";
+    sc.dataset.dynamicCdn = "1";
+    sc.onload = () => resolve(window.htmlToImage);
+    sc.onerror = () => reject(new Error("오프라인 상태라 JPG 변환 라이브러리를 불러오지 못했습니다. 인터넷 연결 후 시도해 주세요."));
+    document.head.appendChild(sc);
+  });
+}
+
+function downloadDataUrl(dataUrl, filename) {
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+async function exportNodeToJpg(node, filename) {
+  setStatus("고화질 JPG 렌더링 준비 중...");
+  try {
+    const h2i = await ensureHtmlToImage();
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+    setStatus("고화질 JPG 이미지 생성 중...");
+    const dataUrl = await h2i.toJpeg(node, {
+      quality: 0.94,
+      pixelRatio: 2,
+      backgroundColor: "#1a130e",
+      cacheBust: true
+    });
+    downloadDataUrl(dataUrl, filename);
+    setStatus(`저장 완료: ${filename}`);
+  } catch (err) {
+    console.error(err);
+    setStatus("JPG 저장 실패");
+    alert("JPG 저장 중 오류가 발생했습니다:\n" + err.message);
+  }
+}
+
+async function exportCurrentSpreadJpg() {
+  const node = document.querySelector("#activeSpreadMount .book-spread");
+  if (!node) return;
+  const charSlug = sanitizeName(currentData.character.name);
+  const dateSlug = sanitizeName(currentData.gameDate);
+  const fname = `스카이림모험일기_${charSlug}_${dateSlug}_${activeSpreadIdx + 1}장.jpg`;
+  await exportNodeToJpg(node, fname);
+}
+
+async function exportPosterJpg() {
+  const node = document.getElementById("posterSheetNode");
+  if (!node) return;
+  const charSlug = sanitizeName(currentData.character.name);
+  const dateSlug = sanitizeName(currentData.gameDate);
+  const fname = `스카이림모험호외_${charSlug}_${dateSlug}.jpg`;
+  await exportNodeToJpg(node, fname);
+}
+
+/* =========================================================================
+   15. 초상화 자동 압축 + 브라우저 기억 + HTML 파일 영구 박제 저장
+   ========================================================================= */
+function compressPortraitFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 520;
+        let w = img.width, h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+          else { w = Math.round((w * maxSide) / h); h = maxSide; }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.86));
+      };
+      img.onerror = reject;
+      img.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function saveEmbeddedHtml() {
+  const portraitData = getActivePortraitUrl();
+  const clone = document.documentElement.cloneNode(true);
+
+  // 동적 생성 DOM 및 임시 CDN 태그 정리
+  clone.querySelectorAll('script[data-dynamic-cdn="1"]').forEach(el => el.remove());
+  const mount = clone.querySelector("#activeSpreadMount");
+  if (mount) mount.innerHTML = "";
+  const tabs = clone.querySelector("#bookmarkTabs");
+  if (tabs) tabs.innerHTML = "";
+  const pMount = clone.querySelector("#posterMount");
+  if (pMount) pMount.innerHTML = "";
+  const pModal = clone.querySelector("#posterModal");
+  if (pModal) pModal.classList.remove("open");
+  const dOverlay = clone.querySelector("#dropOverlay");
+  if (dOverlay) dOverlay.classList.remove("visible");
+  const bEl = clone.querySelector("body");
+  if (bEl) bEl.classList.remove("ingame-mode", "preview-only");
+  const sEl = clone.querySelector("#scaleStage");
+  if (sEl) sEl.removeAttribute("style");
+  const tEl = clone.querySelector("#statusToast");
+  if (tEl) tEl.textContent = "준비 완료 (JSON 파일을 화면에 드래그해도 열립니다)";
+
+  let htmlStr = "<!DOCTYPE html>\n" + clone.outerHTML;
+  const safeJsonPortrait = JSON.stringify(portraitData || "");
+  const markerRegex = /\/\*__PORTRAIT_DATA_START__\*\/[\s\S]*?\/\*__PORTRAIT_DATA_END__\*\//;
+  if (markerRegex.test(htmlStr)) {
+    htmlStr = htmlStr.replace(
+      markerRegex,
+      `/*__PORTRAIT_DATA_START__*/\nconst EMBEDDED_PORTRAIT_DATA = ${safeJsonPortrait};\n/*__PORTRAIT_DATA_END__*/`
+    );
+  }
+
+  const blob = new Blob([htmlStr], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  downloadDataUrl(url, "SkyrimAdventureJournal_Book.html");
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setStatus(portraitData
+    ? "초상화가 영구 박제된 HTML 파일을 저장했습니다! 기존 파일에 덮어쓰면 인게임에서도 자동 표시됩니다."
+    : "현재 상태의 HTML 파일을 저장했습니다. (초상화를 먼저 넣으면 이미지가 함께 박제됩니다)");
+}
+
+/* =========================================================================
+   16. JSON 로드 · 드래그앤드롭 · 인게임/미리보기 ESC 분리 · Prisma UI 브릿지
+   ========================================================================= */
+function loadJsonText(text, sourceLabel) {
+  try {
+    let cleaned = String(text || "").trim();
+    const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenceMatch) cleaned = fenceMatch[1].trim();
+    const parsed = JSON.parse(cleaned);
+    currentData = normalizeJournalData(parsed);
+    rebuildBook(false);
+    setStatus(`불러오기 완료 (${sourceLabel}) · 세력 ${currentData.factions.length}곳 / 도전과제 ${currentData.achievements.length}종 / 연대기 ${currentData.chronicle.length}건`);
+  } catch (err) {
+    alert("JSON 파일 형식을 읽지 못했습니다:\n" + err.message);
+  }
+}
+
+document.getElementById("jsonFileInput").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => loadJsonText(reader.result, file.name);
+  reader.readAsText(file, "utf-8");
+  e.target.value = "";
+});
+
+document.getElementById("portraitFileInput").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const compressed = await compressPortraitFile(file);
+    customPortraitUrl = compressed;
+    try { localStorage.setItem(STORAGE_PORTRAIT_KEY, compressed); } catch (err) { /* quota ignore */ }
+    rebuildBook(true);
+    setStatus("초상화가 적용·기억되었습니다! 영구 저장하려면 [초상화 박힌 HTML 저장]을 눌러 덮어쓰세요.");
+  } catch (err) {
+    alert("초상화 이미지를 불러오지 못했습니다.");
+  }
+  e.target.value = "";
+});
+
+const dropOverlay = document.getElementById("dropOverlay");
+window.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropOverlay.classList.add("visible");
+});
+window.addEventListener("dragleave", (e) => {
+  if (e.target === dropOverlay) dropOverlay.classList.remove("visible");
+});
+window.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropOverlay.classList.remove("visible");
+  const file = e.dataTransfer?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => loadJsonText(reader.result, file.name);
+  reader.readAsText(file, "utf-8");
+});
+
+function togglePreviewIngame(on) {
+  isRealIngame = false;
+  document.body.classList.toggle("ingame-mode", on);
+  document.body.classList.toggle("preview-only", on);
+  applyResponsiveScale();
+}
+
+function exitPreviewMode() {
+  togglePreviewIngame(false);
+}
+
+function setRealIngameMode(on) {
+  isRealIngame = Boolean(on);
+  document.body.classList.toggle("ingame-mode", isRealIngame);
+  document.body.classList.remove("preview-only");
+  applyResponsiveScale();
+}
+
+window.addEventListener("keydown", (e) => {
+  const posterOpen = document.getElementById("posterModal").classList.contains("open");
+  if (e.key === "Escape") {
+    if (posterOpen) {
+      closePosterModal();
+      return;
+    }
+    if (isRealIngame) {
+      // 실제 인게임(Prisma UI)에서는 브라우저 툴바를 열지 않고 C++ 닫기 훅 호출
+      if (typeof window.skyrimCloseJournal === "function") {
+        window.skyrimCloseJournal();
+      } else if (typeof window.SkyrimJournalBridge?.onCloseRequested === "function") {
+        window.SkyrimJournalBridge.onCloseRequested();
+      }
+      return;
+    }
+    if (document.body.classList.contains("preview-only")) {
+      exitPreviewMode();
+      return;
+    }
+  }
+  if (posterOpen) return;
+  if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") goSpread(1);
+  else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") goSpread(-1);
+});
+
+window.SkyrimJournalBridge = {
+  setIngameMode: (flag) => setRealIngameMode(Boolean(flag)),
+  loadFromGameJson: (jsonString) => loadJsonText(jsonString, "InGame"),
+  nextPage: () => goSpread(1),
+  prevPage: () => goSpread(-1),
+  jumpToSection: (key) => {
+    if (typeof sectionIndex[key] === "number") jumpSpread(sectionIndex[key]);
+  },
+  onCloseRequested: null
+};
+
+if (new URLSearchParams(window.location.search).get("ingame") === "1") {
+  setRealIngameMode(true);
+}
+
+rebuildBook(false);
+</script>
+</body>
+</html>
