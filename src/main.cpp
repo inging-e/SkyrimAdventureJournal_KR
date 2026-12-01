@@ -89,6 +89,31 @@ namespace
         std::string gameDate;
     };
 
+    struct EquippedGearInfo
+    {
+        std::string rightHand;
+        std::string leftHand;
+        std::string head;
+        std::string body;
+        std::string hands;
+        std::string feet;
+        std::string amulet;
+        std::string ring;
+    };
+
+    struct CombatStatsInfo
+    {
+        int attackDamage = 0;
+        int armorRating = 0;
+        int magicResist = 0;
+        int fireResist = 0;
+        int frostResist = 0;
+        int shockResist = 0;
+        int maxHealth = 100;
+        int maxMagicka = 100;
+        int maxStamina = 100;
+    };
+
     struct JournalState
     {
         std::mutex mtx;
@@ -261,6 +286,185 @@ namespace
             return std::string(name);
         }
         return "";
+    }
+
+    std::string GetEntryDisplayNameSafe(RE::InventoryEntryData* entry, RE::TESForm* fallbackForm)
+    {
+        if (entry) {
+            std::string nm;
+            [&](auto* e) {
+                if constexpr (requires { e->GetDisplayName(); }) {
+                    const char* dn = e->GetDisplayName();
+                    if (dn && dn[0] != '\0') {
+                        nm = dn;
+                    }
+                }
+            }(entry);
+            if (!nm.empty()) {
+                return nm;
+            }
+        }
+        return GetFormDisplayName(fallbackForm);
+    }
+
+    int EstimateWeaponDamage(RE::PlayerCharacter* player, RE::TESObjectWEAP* weap)
+    {
+        if (!player || !weap) {
+            return 0;
+        }
+        double baseDmg = static_cast<double>(weap->GetAttackDamage());
+        if (baseDmg <= 0.0) {
+            return 0;
+        }
+
+        auto* avOwner = player->AsActorValueOwner();
+        double skillVal = 15.0;
+        if (avOwner) {
+            bool isBowOrCrossbow = false;
+            bool isTwoHanded = false;
+            [&](auto* w) {
+                if constexpr (requires { w->IsBow(); w->IsCrossbow(); }) {
+                    isBowOrCrossbow = w->IsBow() || w->IsCrossbow();
+                }
+                if constexpr (requires { w->IsTwoHandedAxe(); w->IsTwoHandedSword(); }) {
+                    isTwoHanded = w->IsTwoHandedAxe() || w->IsTwoHandedSword();
+                }
+            }(weap);
+
+            if (isBowOrCrossbow) {
+                skillVal = avOwner->GetActorValue(RE::ActorValue::kArchery);
+            } else if (isTwoHanded) {
+                skillVal = avOwner->GetActorValue(RE::ActorValue::kTwoHanded);
+            } else {
+                skillVal = avOwner->GetActorValue(RE::ActorValue::kOneHanded);
+            }
+        }
+
+        // Standard Skyrim base skill scaling approximation: base * (1 + 0.005 * skill)
+        double scaled = baseDmg * (1.0 + std::max(0.0, skillVal) * 0.005);
+        return static_cast<int>(std::lround(scaled));
+    }
+
+    void CollectEquipmentAndCombatStats(
+        RE::PlayerCharacter* player,
+        EquippedGearInfo& outGear,
+        CombatStatsInfo& outStats)
+    {
+        if (!player) {
+            return;
+        }
+
+        auto* avOwner = player->AsActorValueOwner();
+        if (avOwner) {
+            auto getMaxAV = [&](RE::ActorValue av) -> int {
+                double val = avOwner->GetBaseActorValue(av);
+                [&](auto* owner) {
+                    if constexpr (requires { owner->GetPermanentActorValue(av); }) {
+                        val = owner->GetPermanentActorValue(av);
+                    }
+                }(avOwner);
+                double cur = avOwner->GetActorValue(av);
+                if (cur > val) {
+                    val = cur;
+                }
+                return static_cast<int>(std::lround(val));
+            };
+
+            outStats.maxHealth   = getMaxAV(RE::ActorValue::kHealth);
+            outStats.maxMagicka  = getMaxAV(RE::ActorValue::kMagicka);
+            outStats.maxStamina  = getMaxAV(RE::ActorValue::kStamina);
+            outStats.armorRating = static_cast<int>(std::lround(avOwner->GetActorValue(RE::ActorValue::kDamageResist)));
+            outStats.magicResist = static_cast<int>(std::lround(avOwner->GetActorValue(RE::ActorValue::kResistMagic)));
+            outStats.fireResist  = static_cast<int>(std::lround(avOwner->GetActorValue(RE::ActorValue::kResistFire)));
+            outStats.frostResist = static_cast<int>(std::lround(avOwner->GetActorValue(RE::ActorValue::kResistFrost)));
+            outStats.shockResist = static_cast<int>(std::lround(avOwner->GetActorValue(RE::ActorValue::kResistShock)));
+        }
+
+        int rightDmg = 0;
+        int leftDmg = 0;
+
+        auto inspectHand = [&](bool isLeft, std::string& outName, int& outDmg) {
+            RE::InventoryEntryData* entry = nullptr;
+            [&](auto* p) {
+                if constexpr (requires { p->GetEquippedEntryData(isLeft); }) {
+                    entry = p->GetEquippedEntryData(isLeft);
+                }
+            }(player);
+
+            RE::TESForm* eqObj = player->GetEquippedObject(isLeft);
+            if (entry) {
+                outName = GetEntryDisplayNameSafe(entry, eqObj);
+                if (auto* bound = entry->GetObject()) {
+                    if (auto* weap = bound->As<RE::TESObjectWEAP>()) {
+                        outDmg = EstimateWeaponDamage(player, weap);
+                    }
+                }
+            } else if (eqObj) {
+                outName = GetFormDisplayName(eqObj);
+                if (auto* weap = eqObj->As<RE::TESObjectWEAP>()) {
+                    outDmg = EstimateWeaponDamage(player, weap);
+                }
+            }
+        };
+
+        inspectHand(false, outGear.rightHand, rightDmg);
+        inspectHand(true, outGear.leftHand, leftDmg);
+        outStats.attackDamage = (rightDmg > 0) ? rightDmg : leftDmg;
+
+        // Inspect worn armor & accessories via player inventory
+        [&](auto* p) {
+            if constexpr (requires { p->GetInventory(); }) {
+                auto inv = p->GetInventory();
+                for (const auto& [obj, pair] : inv) {
+                    const auto& entryPtr = pair.second;
+                    if (!obj || !entryPtr) {
+                        continue;
+                    }
+                    bool worn = false;
+                    [&](auto* e) {
+                        if constexpr (requires { e->IsWorn(); }) {
+                            worn = e->IsWorn();
+                        }
+                    }(entryPtr.get());
+                    if (!worn) {
+                        continue;
+                    }
+
+                    auto* armor = obj->As<RE::TESObjectARMO>();
+                    if (!armor) {
+                        continue;
+                    }
+
+                    std::string dispName = GetEntryDisplayNameSafe(entryPtr.get(), armor);
+                    if (dispName.empty()) {
+                        continue;
+                    }
+
+                    using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
+                    if (armor->HasPartOf(Slot::kBody) && outGear.body.empty()) {
+                        outGear.body = dispName;
+                    }
+                    if ((armor->HasPartOf(Slot::kHead) || armor->HasPartOf(Slot::kHair) || armor->HasPartOf(Slot::kCirclet)) && outGear.head.empty()) {
+                        outGear.head = dispName;
+                    }
+                    if (armor->HasPartOf(Slot::kHands) && outGear.hands.empty()) {
+                        outGear.hands = dispName;
+                    }
+                    if (armor->HasPartOf(Slot::kFeet) && outGear.feet.empty()) {
+                        outGear.feet = dispName;
+                    }
+                    if (armor->HasPartOf(Slot::kAmulet) && outGear.amulet.empty()) {
+                        outGear.amulet = dispName;
+                    }
+                    if (armor->HasPartOf(Slot::kRing) && outGear.ring.empty()) {
+                        outGear.ring = dispName;
+                    }
+                    if (armor->HasPartOf(Slot::kShield) && outGear.leftHand.empty()) {
+                        outGear.leftHand = dispName;
+                    }
+                }
+            }
+        }(player);
     }
 
     std::string ResolveAliasTagValue(RE::TESQuest* quest, const std::string& rawAliasName)
@@ -522,7 +726,6 @@ namespace
             }
 
             if (!replaced) {
-                // Keep non-alias/global bracket text unless it's an HTML-style tag from modded text
                 std::string tagLow = ToLowerAscii(TrimAscii(tag));
                 if (tagLow.rfind("font", 0) == 0 || tagLow == "/font" || tagLow == "br" || tagLow == "br/") {
                     out += " ";
@@ -609,7 +812,7 @@ namespace
         switch (cat) {
         case AdventureCategory::Main:    return "주요 모험 완료";
         case AdventureCategory::Daedric: return "데이드릭 모험 완료";
-        case AdventureCategory::Side:    return "서브 모험 완료";
+        case AdventureCategory::Side:    return "길 위의 이야기 완료";
         case AdventureCategory::Misc:    return "소소한 의뢰 완료";
         }
         return "모험 완료";
@@ -829,7 +1032,6 @@ namespace
     {
         std::lock_guard<std::mutex> lock(g_state.mtx);
 
-        // 1. Chronicle entries
         if (a_intfc->OpenRecord(kRecordChronicle, kSerializationVersion)) {
             std::uint32_t count = static_cast<std::uint32_t>(g_state.chronicle.size());
             a_intfc->WriteRecordData(&count, sizeof(count));
@@ -842,7 +1044,6 @@ namespace
             }
         }
 
-        // 2. Recorded completed quest FormIDs
         if (a_intfc->OpenRecord(kRecordSeenQuests, kSerializationVersion)) {
             std::uint32_t count = static_cast<std::uint32_t>(g_state.recordedCompletedQuests.size());
             a_intfc->WriteRecordData(&count, sizeof(count));
@@ -851,7 +1052,6 @@ namespace
             }
         }
 
-        // 3. Recorded discovered location names
         if (a_intfc->OpenRecord(kRecordSeenLocations, kSerializationVersion)) {
             std::uint32_t count = static_cast<std::uint32_t>(g_state.recordedLocations.size());
             a_intfc->WriteRecordData(&count, sizeof(count));
@@ -860,7 +1060,6 @@ namespace
             }
         }
 
-        // 4. Last discovered location info
         if (a_intfc->OpenRecord(kRecordLastLocation, kSerializationVersion)) {
             WriteString(a_intfc, g_state.lastLocation.name);
             WriteString(a_intfc, g_state.lastLocation.terrainType);
@@ -1122,20 +1321,24 @@ namespace
     void WriteJournalPromptHeader(std::ostringstream& out)
     {
         out << "====================================================================\n";
-        out << "[AI 작성 지시사항 — 이 파일을 AI 채팅창에 올리고 '작성해줘'라고 입력하세요]\n";
+        out << "[AI 작성 지시사항 — 이 파일을 제미나이에 올리고 '작성해줘'라고 입력하세요]\n";
         out << "====================================================================\n";
-        out << "아래의 [스카이림 모험 원본 데이터]를 읽고, 내 전용 HTML 모험 일기장에 붙여넣을 JSON 데이터만 코드블록(```json ... ```)으로 작성해 줘.\n";
+        out << "아래의 [스카이림 모험 원본 데이터]를 읽고, 내 전용 HTML 모험 일기장에 불러올 JSON 데이터만 코드블록(```json ... ```)으로 작성해 줘.\n";
         out << "설명이나 인사말 없이 JSON 코드블록만 정확히 출력해.\n\n";
         out << "작성 규칙:\n";
-        out << "1. 캐릭터 성격 및 문체: 발랄하고 호기심 많은 고고학자 성격이야! 고대 유적, 숨겨진 유물, 박물관 전시품, 미지의 장소를 보면 눈을 반짝이며 신나하는 밝고 경쾌한 어조로 캐릭터 속마음(quote), 초상화 문구(caption), 탐험가 메모(location.note), 일기 마지막 한 줄(closingNote)을 써줘.\n";
+        out << "1. 캐릭터 성격 및 문체: 발랄하고 호기심 많은 고고학자 성격이야! 고대 유적, 숨겨진 유물, 박물관 전시품, 미지의 장소를 보면 눈을 반짝이며 신나하는 밝고 경쾌한 어조로 작성해 줘.\n";
         out << "2. '퀘스트'라는 단어 대신 '모험' 또는 '의뢰'라는 표현을 사용해.\n";
-        out << "3. title(칭호): 가장 높은 상위 스킬 2개를 조합해 서정적이면서도 모험가·고고학자다운 멋스러운 칭호를 지어줘.\n";
-        out << "4. factions(세력 관계): 정확히 8개를 채워줘. 드래곤본 박물관, 모험가 길드, 망각의 전당, 도둑 길드, 컴패니언즈, 바드 대학, 윈터홀드 마법대학, 스텐다르의 경계자(비질런트)를 우선 반영해.\n";
-        out << "   - 데이터에 가입 기록이 없는 길드는 status를 '미가입'으로 표시하고, 미가입자에 어울리는 재치 있는 세평을 써줘.\n";
+        out << "3. character.title(이명)과 character.titleDesc(이명 해설): 가장 높은 상위 스킬 2개를 조합해 서정적이면서도 모험가·고고학자다운 멋스러운 이명(title)을 짓고, 그 이명이 뜻하는 바를 서정적인 1~2문장으로 풀어낸 해설(titleDesc)을 함께 적어줘.\n";
+        out << "   - character.equipment와 character.combatStats는 원본 데이터 값을 그대로 JSON에 유지해 줘.\n";
+        out << "4. factions(세력 관계): 드래곤본 박물관, 망각의 전당, 모험가 길드, 도둑 길드, 컴패니언즈, 바드 대학, 윈터홀드 마법대학, 스텐다르의 경계자를 우선 반영하고, 원본 데이터에 가입된 추가 모드 세력도 빠짐없이 포함해 줘.\n";
+        out << "   - 가입 기록이 없는 길드는 status를 '미가입'으로 표시하고, 미가입자에 어울리는 재치 있는 세평을 써줘.\n";
         out << "   - comment는 반드시 각 세력 NPC가 이 발랄한 고고학자를 바라보며 자기 성격대로 회자하는 말투로 쓰고, speaker에 '세력명 NPC이름'을 적어줘.\n";
-        out << "   - 드래곤본 박물관이나 망각의 전당의 전시품 수 데이터가 있으면 collection: { \"label\": \"전시 현황\", \"current\": 현재수, \"total\": 전체수 }를 정확히 넣어줘.\n";
-        out << "5. location(새로 발견한 장소): 이번 플레이에 새로 발견한 장소(없으면 최근 발견 장소 또는 현재 위치)를 고르고, 발랄한 고고학자 시선으로 짤막하고 생생한 메모(note)를 써줘.\n";
-        out << "6. adventures(모험 일지): main(주요 모험), daedric(데이드릭 관련 모험), side(서브 모험), misc(소소한 의뢰) 4가지로 정리하고, 데이터에 있는 이번 완료 수(sessionCompleted)와 전체 완료 수(totalCompleted)를 그대로 반영해.\n";
+        out << "   - 드래곤본 박물관과 망각의 전당의 전시품 수 데이터가 있으면 collection: { \"label\": \"전시 현황\", \"current\": 현재수, \"total\": 전체수 }를 정확히 넣어줘.\n";
+        out << "5. location(새로 발견한 장소 & 탐험가 여정 일지):\n";
+        out << "   - 이번 여정에서 새로 발걸음이 닿은 곳(sessionDiscovered) 목록을 유지해 줘.\n";
+        out << "   - location.note(여정의 메모): 이번 여정에서 특히 인상 깊었던 장소에 대한 짧고 생생한 현장 메모(2문장 내외).\n";
+        out << "   - location.diary(탐험가 여정 일지): 이번 여정에서 다녀간 곳들과 마주한 모험을 엮어, 발랄한 고고학자의 시선으로 맛깔나게 풀어낸 2~3문단짜리 탐험가 일지.\n";
+        out << "6. adventures(모험 일지): main(주요 모험), daedric(데이드릭 관련 모험), side(길 위의 이야기 — 길드/일반), misc(소소한 의뢰) 4가지로 정리하고, 원본 데이터의 sessionCompleted와 totalCompleted를 그대로 반영해 줘.\n";
         out << "7. chronicle(여정의 발자취): 원본 데이터의 [누적 연대기] 항목들을 그대로 JSON의 chronicle 배열에 담아줘.\n\n";
         out << "====================================================================\n\n";
     }
@@ -1165,7 +1368,7 @@ namespace
         // Catch any quest completions that didn't trigger stage event
         SyncNewlyCompletedQuestsLocked();
 
-        // 1. Basic info
+        // 1. Basic info + Equipment + Combat Stats
         std::string playerName = player->GetName() ? player->GetName() : "도바킨";
         std::string raceName = (player->GetRace() && player->GetRace()->GetName()) ? player->GetRace()->GetName() : "알 수 없음";
         std::uint16_t level = player->GetLevel();
@@ -1180,6 +1383,10 @@ namespace
         } else if (auto* cell = player->GetParentCell(); cell && cell->GetName() && cell->GetName()[0] != '\0') {
             currentLoc = cell->GetName();
         }
+
+        EquippedGearInfo gear;
+        CombatStatsInfo combat;
+        CollectEquipmentAndCombatStats(player, gear, combat);
 
         // 2. 18 Skills
         struct SkillVal
@@ -1379,7 +1586,7 @@ namespace
         std::map<AdventureCategory, CategoryBucket> buckets;
         buckets[AdventureCategory::Main] = { "주요 모험 (메인 / 드래곤본)" };
         buckets[AdventureCategory::Daedric] = { "데이드릭 관련 모험" };
-        buckets[AdventureCategory::Side] = { "서브 모험 (길드 / 내전 / 던가드 / 일반)" };
+        buckets[AdventureCategory::Side] = { "길 위의 이야기 (길드 / 일반)" };
         buckets[AdventureCategory::Misc] = { "소소한 의뢰 (기타)" };
 
         for (auto* quest : dataHandler->GetFormArray<RE::TESQuest>()) {
@@ -1440,13 +1647,16 @@ namespace
             grandTotalCompleted += b.totalCompleted;
         }
 
-        // Featured location info
         std::string featuredLocName = !g_state.lastLocation.name.empty() ? g_state.lastLocation.name : currentLoc;
         std::string featuredTerrain = !g_state.lastLocation.name.empty() ? g_state.lastLocation.terrainType : "wilds";
         std::string featuredTerrainKr = !g_state.lastLocation.name.empty() ? g_state.lastLocation.terrainKr : "스카이림의 대지";
 
+        auto dashIfEmpty = [](const std::string& s) -> std::string {
+            return s.empty() ? "—" : s;
+        };
+
         // --------------------------------------------------------
-        // Build TXT output (Human + AI prompt ready)
+        // Build TXT output (Human + Gemini prompt ready)
         // --------------------------------------------------------
         std::ostringstream txt;
         WriteJournalPromptHeader(txt);
@@ -1467,6 +1677,19 @@ namespace
                 << sortedSkills[1].name << "(" << sortedSkills[1].baseVal << ")\n";
         }
         txt << "\n";
+
+        txt << "[현재 전투 능력치 및 착용 장비]\n";
+        txt << "- 공격력(주무기 기준): " << combat.attackDamage
+            << " | 방어력: " << combat.armorRating
+            << " | 마법 저항: " << combat.magicResist << "%\n";
+        txt << "- 체력: " << combat.maxHealth
+            << " | 매지카: " << combat.maxMagicka
+            << " | 지구력: " << combat.maxStamina << "\n";
+        txt << "- 속성 저항: 화염 " << combat.fireResist << "% / 냉기 " << combat.frostResist << "% / 전격 " << combat.shockResist << "%\n";
+        txt << "- 오른손: " << dashIfEmpty(gear.rightHand) << " | 왼손: " << dashIfEmpty(gear.leftHand) << "\n";
+        txt << "- 투구: " << dashIfEmpty(gear.head) << " | 갑옷: " << dashIfEmpty(gear.body) << "\n";
+        txt << "- 장갑: " << dashIfEmpty(gear.hands) << " | 신발: " << dashIfEmpty(gear.feet) << "\n";
+        txt << "- 목걸이: " << dashIfEmpty(gear.amulet) << " | 반지: " << dashIfEmpty(gear.ring) << "\n\n";
 
         txt << "[주요 능력치 - 18개 스킬 (기본값)]\n";
         for (const auto& sv : skillVals) {
@@ -1523,10 +1746,10 @@ namespace
         }
         txt << "\n";
 
-        txt << "[최근 발견 장소 & 지형 태그]\n";
-        txt << "- 대표 장소: " << featuredLocName << " (지형 태그: " << featuredTerrain << " / " << featuredTerrainKr << ")\n";
+        txt << "[이번 여정에서 새로 발걸음이 닿은 곳]\n";
+        txt << "- 대표 장소: " << featuredLocName << " (" << featuredTerrainKr << ")\n";
         if (!g_state.sessionDiscoveredLocations.empty()) {
-            txt << "- 이번 플레이 신규 발견 장소:\n";
+            txt << "- 신규 발견 장소 목록:\n";
             for (const auto& loc : g_state.sessionDiscoveredLocations) {
                 txt << "  * " << loc << "\n";
             }
@@ -1598,7 +1821,7 @@ namespace
         // --------------------------------------------------------
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.0.2\",\n";
+        js << "  \"version\": \"2.0.3\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -1609,7 +1832,28 @@ namespace
         js << "    \"race\": \"" << EscapeJson(raceName) << "\",\n";
         js << "    \"level\": " << level << ",\n";
         js << "    \"currentLocation\": \"" << EscapeJson(currentLoc) << "\",\n";
-        js << "    \"topSkills\": [\"" << EscapeJson(sortedSkills[0].name) << "\", \"" << EscapeJson(sortedSkills[1].name) << "\"]\n";
+        js << "    \"topSkills\": [\"" << EscapeJson(sortedSkills[0].name) << "\", \"" << EscapeJson(sortedSkills[1].name) << "\"],\n";
+        js << "    \"combatStats\": {\n";
+        js << "      \"attackDamage\": " << combat.attackDamage << ",\n";
+        js << "      \"armorRating\": " << combat.armorRating << ",\n";
+        js << "      \"magicResist\": " << combat.magicResist << ",\n";
+        js << "      \"fireResist\": " << combat.fireResist << ",\n";
+        js << "      \"frostResist\": " << combat.frostResist << ",\n";
+        js << "      \"shockResist\": " << combat.shockResist << ",\n";
+        js << "      \"maxHealth\": " << combat.maxHealth << ",\n";
+        js << "      \"maxMagicka\": " << combat.maxMagicka << ",\n";
+        js << "      \"maxStamina\": " << combat.maxStamina << "\n";
+        js << "    },\n";
+        js << "    \"equipment\": {\n";
+        js << "      \"rightHand\": \"" << EscapeJson(gear.rightHand) << "\",\n";
+        js << "      \"leftHand\": \"" << EscapeJson(gear.leftHand) << "\",\n";
+        js << "      \"head\": \"" << EscapeJson(gear.head) << "\",\n";
+        js << "      \"body\": \"" << EscapeJson(gear.body) << "\",\n";
+        js << "      \"hands\": \"" << EscapeJson(gear.hands) << "\",\n";
+        js << "      \"feet\": \"" << EscapeJson(gear.feet) << "\",\n";
+        js << "      \"amulet\": \"" << EscapeJson(gear.amulet) << "\",\n";
+        js << "      \"ring\": \"" << EscapeJson(gear.ring) << "\"\n";
+        js << "    }\n";
         js << "  },\n";
 
         js << "  \"skills\": {\n";
@@ -1800,7 +2044,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.0.2 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.0.3 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
