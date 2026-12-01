@@ -17,6 +17,20 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/CharmedBaryon/CommonLibSSE-NG.git extern/CommonLibSSE-NG
 
+      - name: Fetch official PrismaUI_API.h
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "src/PrismaUI_API.h")) {
+            git clone --depth 1 https://github.com/PrismaUI-SKSE/framework.git extern/PrismaUI
+            $hdr = Get-ChildItem -Path "extern/PrismaUI" -Filter "PrismaUI_API.h" -Recurse | Select-Object -First 1
+            if (-not $hdr) {
+              Write-Error "PrismaUI_API.h was not found in PrismaUI-SKSE/framework!"
+              exit 1
+            }
+            Copy-Item $hdr.FullName -Destination "src/PrismaUI_API.h"
+            Write-Host "Fetched PrismaUI_API.h from $($hdr.FullName)"
+          }
+
       - name: Setup vcpkg and install dependencies
         shell: pwsh
         run: |
