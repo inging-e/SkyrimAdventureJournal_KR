@@ -1,6 +1,10 @@
 #include "PCH.h"
 #include "Paths.h"
 
+#include <cstring>
+#include <limits>
+#include <type_traits>
+
 namespace
 {
     constexpr std::uint32_t kSerializationUniqueID = 0x53414A4CU; // SAJL
@@ -155,6 +159,19 @@ namespace
         return s;
     }
 
+    std::string TrimAscii(const std::string& s)
+    {
+        std::size_t start = 0;
+        while (start < s.size() && (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) {
+            ++start;
+        }
+        std::size_t end = s.size();
+        while (end > start && (s[end - 1] == ' ' || s[end - 1] == '\t' || s[end - 1] == '\r' || s[end - 1] == '\n')) {
+            --end;
+        }
+        return s.substr(start, end - start);
+    }
+
     bool ContainsAny(const std::string& lowerText, const std::vector<const char*>& patterns)
     {
         for (const char* pat : patterns) {
@@ -220,6 +237,304 @@ namespace
             return std::string(file->GetFilename());
         }
         return "Dynamic";
+    }
+
+    std::string GetFormDisplayName(RE::TESForm* form)
+    {
+        if (!form) {
+            return "";
+        }
+        if (auto* refr = form->As<RE::TESObjectREFR>()) {
+            if (const char* disp = refr->GetDisplayFullName(); disp && disp[0] != '\0') {
+                return std::string(disp);
+            }
+            if (const char* name = refr->GetName(); name && name[0] != '\0') {
+                return std::string(name);
+            }
+            if (auto* base = refr->GetBaseObject()) {
+                if (const char* bname = base->GetName(); bname && bname[0] != '\0') {
+                    return std::string(bname);
+                }
+            }
+        }
+        if (const char* name = form->GetName(); name && name[0] != '\0') {
+            return std::string(name);
+        }
+        return "";
+    }
+
+    std::string ResolveAliasTagValue(RE::TESQuest* quest, const std::string& rawAliasName)
+    {
+        std::string aliasName = TrimAscii(rawAliasName);
+        if (!quest || aliasName.empty()) {
+            return "대상";
+        }
+
+        std::string targetLow = ToLowerAscii(aliasName);
+        RE::BGSBaseAlias* matchedAlias = nullptr;
+        std::uint32_t matchedAliasID = (std::numeric_limits<std::uint32_t>::max)();
+
+        // 1. Find alias definition on the quest
+        [&](auto* q) {
+            if constexpr (requires { q->aliases; }) {
+                for (auto* alias : q->aliases) {
+                    if (!alias) {
+                        continue;
+                    }
+                    const char* an = alias->aliasName.c_str();
+                    if (an && an[0] != '\0' && ToLowerAscii(an) == targetLow) {
+                        matchedAlias = alias;
+                        matchedAliasID = alias->aliasID;
+                        break;
+                    }
+                }
+            }
+        }(quest);
+
+        std::string resolved;
+
+        // 2. Check quest instanceData (works for both Ref aliases and Location aliases like <Alias=OtherHold>)
+        if (matchedAliasID != (std::numeric_limits<std::uint32_t>::max)()) {
+            [&](auto* q) {
+                if constexpr (requires { q->instanceData; }) {
+                    auto tryInstance = [&](auto* inst) {
+                        if (!inst || !resolved.empty()) {
+                            return;
+                        }
+                        if constexpr (requires { inst->stringData; }) {
+                            for (const auto& sd : inst->stringData) {
+                                if constexpr (requires { sd.aliasID; sd.fullNameFormID; }) {
+                                    if (sd.aliasID == matchedAliasID && sd.fullNameFormID != 0) {
+                                        if (auto* form = RE::TESForm::LookupByID(sd.fullNameFormID)) {
+                                            std::string nm = GetFormDisplayName(form);
+                                            if (!nm.empty()) {
+                                                resolved = std::move(nm);
+                                                return;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    };
+
+                    if constexpr (requires { q->currentInstanceID; }) {
+                        for (std::size_t i = q->instanceData.size(); i-- > 0;) {
+                            auto* inst = q->instanceData[i];
+                            if (inst) {
+                                if constexpr (requires { inst->id; }) {
+                                    if (inst->id == q->currentInstanceID) {
+                                        tryInstance(inst);
+                                        if (!resolved.empty()) {
+                                            return;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    for (std::size_t i = q->instanceData.size(); i-- > 0;) {
+                        tryInstance(q->instanceData[i]);
+                        if (!resolved.empty()) {
+                            return;
+                        }
+                    }
+                }
+            }(quest);
+        }
+
+        // 3. Check live BGSRefAlias / BGSLocAlias directly
+        if (resolved.empty() && matchedAlias) {
+            auto extractNameFromPtr = [](auto&& ptr) -> std::string {
+                if (!ptr) {
+                    return "";
+                }
+                if constexpr (std::is_pointer_v<std::decay_t<decltype(ptr)>>) {
+                    return GetFormDisplayName(ptr);
+                } else if constexpr (requires { ptr.get(); }) {
+                    return GetFormDisplayName(ptr.get());
+                } else {
+                    return "";
+                }
+            };
+
+            [&](auto* a) {
+                if constexpr (requires { a->QType(); }) {
+                    const char* qt = a->QType().c_str();
+                    if (qt && std::strcmp(qt, "Ref") == 0) {
+                        auto* refAlias = static_cast<RE::BGSRefAlias*>(a);
+                        [&](auto* ra) {
+                            if constexpr (requires { ra->GetReference(); }) {
+                                resolved = extractNameFromPtr(ra->GetReference());
+                            }
+                        }(refAlias);
+                    } else if (qt && std::strcmp(qt, "Loc") == 0) {
+                        auto* locAlias = static_cast<RE::BGSLocAlias*>(a);
+                        [&](auto* la) {
+                            if constexpr (requires { la->GetLocation(); }) {
+                                resolved = extractNameFromPtr(la->GetLocation());
+                            }
+                        }(locAlias);
+                    }
+                }
+            }(matchedAlias);
+        }
+
+        // 4. Check quest refAliasMap / locAliasMap if exposed by CommonLibSSE-NG
+        if (resolved.empty() && matchedAliasID != (std::numeric_limits<std::uint32_t>::max)()) {
+            [&](auto* q) {
+                if constexpr (requires { q->refAliasMap.find(matchedAliasID); }) {
+                    auto it = q->refAliasMap.find(matchedAliasID);
+                    if (it != q->refAliasMap.end()) {
+                        if constexpr (requires { it->second.get().get(); }) {
+                            if (auto ptr = it->second.get()) {
+                                resolved = GetFormDisplayName(ptr.get());
+                            }
+                        }
+                    }
+                }
+            }(quest);
+        }
+
+        if (resolved.empty() && matchedAliasID != (std::numeric_limits<std::uint32_t>::max)()) {
+            [&](auto* q) {
+                if constexpr (requires { q->locAliasMap.find(matchedAliasID); }) {
+                    auto it = q->locAliasMap.find(matchedAliasID);
+                    if (it != q->locAliasMap.end() && it->second) {
+                        resolved = GetFormDisplayName(it->second);
+                    }
+                }
+            }(quest);
+        }
+
+        // 5. Fallback: try EditorID lookup if alias name matches a static form EditorID
+        if (resolved.empty()) {
+            if (auto* form = RE::TESForm::LookupByEditorID(aliasName)) {
+                resolved = GetFormDisplayName(form);
+            }
+        }
+
+        if (!resolved.empty()) {
+            return resolved;
+        }
+
+        // 6. Clean Korean fallback so raw <Alias=...> tags never leak into the journal
+        if (ContainsAny(targetLow, { "hold", "loc", "city", "town", "village", "dungeon", "cave", "ruin", "fort", "camp", "place", "inn", "tavern", "area", "region", "dest" })) {
+            return "해당 지역";
+        }
+        if (ContainsAny(targetLow, { "item", "book", "note", "letter", "weapon", "armor", "artifact", "relic", "gem", "ring", "amulet", "key", "package", "delivery" })) {
+            return "목표 물품";
+        }
+        return "대상";
+    }
+
+    std::string ResolveGlobalTagValue(RE::TESQuest* quest, const std::string& rawGlobalName)
+    {
+        std::string globName = TrimAscii(rawGlobalName);
+        if (globName.empty()) {
+            return "";
+        }
+
+        std::string globLow = ToLowerAscii(globName);
+        bool found = false;
+        float foundVal = 0.0f;
+
+        if (quest) {
+            [&](auto* q) {
+                if constexpr (requires { q->instanceData; }) {
+                    for (std::size_t i = q->instanceData.size(); i-- > 0;) {
+                        auto* inst = q->instanceData[i];
+                        if (!inst) {
+                            continue;
+                        }
+                        if constexpr (requires { inst->valueData; }) {
+                            for (const auto& vd : inst->valueData) {
+                                if constexpr (requires { vd.global; vd.value; }) {
+                                    if (vd.global) {
+                                        const char* edid = vd.global->GetFormEditorID();
+                                        if (edid && ToLowerAscii(edid) == globLow) {
+                                            foundVal = vd.value;
+                                            found = true;
+                                            return;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }(quest);
+        }
+
+        if (!found) {
+            if (auto* glob = RE::TESForm::LookupByEditorID<RE::TESGlobal>(globName)) {
+                foundVal = glob->value;
+                found = true;
+            }
+        }
+
+        if (found) {
+            return std::to_string(static_cast<long long>(std::lround(foundVal)));
+        }
+        return "";
+    }
+
+    std::string ResolveObjectiveText(RE::TESQuest* quest, const std::string& rawText)
+    {
+        if (rawText.find('<') == std::string::npos) {
+            return rawText;
+        }
+
+        std::string out;
+        out.reserve(rawText.size() + 32);
+
+        std::size_t pos = 0;
+        while (pos < rawText.size()) {
+            std::size_t open = rawText.find('<', pos);
+            if (open == std::string::npos) {
+                out.append(rawText, pos, rawText.size() - pos);
+                break;
+            }
+
+            out.append(rawText, pos, open - pos);
+            std::size_t close = rawText.find('>', open + 1);
+            if (close == std::string::npos) {
+                out.append(rawText, open, rawText.size() - open);
+                break;
+            }
+
+            std::string tag = rawText.substr(open + 1, close - open - 1);
+            std::size_t eq = tag.find('=');
+            bool replaced = false;
+
+            if (eq != std::string::npos) {
+                std::string prefixLow = ToLowerAscii(TrimAscii(tag.substr(0, eq)));
+                std::string arg = TrimAscii(tag.substr(eq + 1));
+
+                if (prefixLow == "alias" || prefixLow.rfind("alias.", 0) == 0) {
+                    out += ResolveAliasTagValue(quest, arg);
+                    replaced = true;
+                } else if (prefixLow == "global" || prefixLow.rfind("global.", 0) == 0) {
+                    out += ResolveGlobalTagValue(quest, arg);
+                    replaced = true;
+                }
+            }
+
+            if (!replaced) {
+                // Keep non-alias/global bracket text unless it's an HTML-style tag from modded text
+                std::string tagLow = ToLowerAscii(TrimAscii(tag));
+                if (tagLow.rfind("font", 0) == 0 || tagLow == "/font" || tagLow == "br" || tagLow == "br/") {
+                    out += " ";
+                } else {
+                    out.append(rawText, open, close - open + 1);
+                }
+            }
+
+            pos = close + 1;
+        }
+
+        return TrimAscii(out);
     }
 
     std::pair<std::string, std::string> ClassifyMarkerType(std::uint16_t rawType)
@@ -426,15 +741,26 @@ namespace
     std::string ResolveFriendlyFactionName(RE::TESFaction* fac)
     {
         const char* rawName = fac->GetName();
-        if (rawName && rawName[0] != '\0') {
-            return std::string(rawName);
-        }
+        std::string rawStr = (rawName && rawName[0] != '\0') ? std::string(rawName) : "";
+        std::string rawLow = ToLowerAscii(rawStr);
 
         const char* edidRaw = fac->GetFormEditorID();
-        if (!edidRaw || edidRaw[0] == '\0') {
+        std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+
+        // Rename HoneyPopcorn / Adventurer's Guild internal rank faction (HSORank) cleanly
+        if (rawLow == "hsorank" || rawLow.find("hsorank") != std::string::npos ||
+            edidLow == "hsorank" || edidLow.find("hsorank") != std::string::npos ||
+            edidLow.find("hso_rank") != std::string::npos) {
+            return "모험가 길드";
+        }
+
+        if (!rawStr.empty()) {
+            return rawStr;
+        }
+
+        if (edidLow.empty()) {
             return "";
         }
-        std::string edidLow = ToLowerAscii(edidRaw);
 
         static const std::map<std::string, const char*> kKnownGuilds = {
             { "companionsfaction",          "컴패니언즈" },
@@ -878,7 +1204,7 @@ namespace
             return a.effVal > b.effVal;
         });
 
-        // 3. Factions (filtered)
+        // 3. Factions (filtered & deduplicated by friendly name)
         std::map<RE::FormID, std::pair<RE::TESFaction*, std::int8_t>> activeFactions;
         player->VisitFactions([&](RE::TESFaction* a_faction, std::int8_t a_rank) -> bool {
             if (!a_faction) {
@@ -894,6 +1220,7 @@ namespace
         });
 
         std::vector<CollectedFaction> cleanFactions;
+        std::map<std::string, std::size_t> factionIndexByName;
         for (const auto& [id, pair] : activeFactions) {
             auto* fac = pair.first;
             std::int8_t rank = pair.second;
@@ -921,7 +1248,21 @@ namespace
                 ++idx;
             }
 
-            cleanFactions.push_back({ facName, static_cast<int>(rank), rankTitle, GetSourceFileName(fac) });
+            auto existingIt = factionIndexByName.find(facName);
+            if (existingIt != factionIndexByName.end()) {
+                auto& existing = cleanFactions[existingIt->second];
+                if (static_cast<int>(rank) > existing.rank) {
+                    existing.rank = static_cast<int>(rank);
+                    if (!rankTitle.empty()) {
+                        existing.rankTitle = rankTitle;
+                    }
+                } else if (existing.rankTitle.empty() && !rankTitle.empty()) {
+                    existing.rankTitle = rankTitle;
+                }
+            } else {
+                factionIndexByName[facName] = cleanFactions.size();
+                cleanFactions.push_back({ facName, static_cast<int>(rank), rankTitle, GetSourceFileName(fac) });
+            }
         }
 
         // 4. Museum / Hall of Forgotten / Adventurer's Guild counters
@@ -970,7 +1311,8 @@ namespace
                     lotdLines.push_back("- [" + srcOrig + "] " + edid + " = " + std::to_string(valInt));
                 }
             } else if (srcLow == "lotd_hub.esp" || srcLow.find("lotd_hub_") == 0) {
-                if (hofLines.size() < 25) {
+                if (!ContainsAny(edidLow, { "toggle", "debug", "version", "mcm", "config", "enable", "disable" }) &&
+                    hofLines.size() < 25) {
                     hofLines.push_back("- [" + srcOrig + "] " + edid + " = " + std::to_string(valInt));
                 }
             } else if (srcLow.find("adventurer") != std::string::npos ||
@@ -1023,7 +1365,7 @@ namespace
             }
         }
 
-        // 5. Quests (filtered real journal quests)
+        // 5. Quests (filtered real journal quests with Alias/Global tag resolution)
         struct CategoryBucket
         {
             const char* title;
@@ -1082,9 +1424,9 @@ namespace
                     }
                     auto st = obj->state.get();
                     if (st == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
-                        qs.activeObjectives.emplace_back(text);
+                        qs.activeObjectives.emplace_back(ResolveObjectiveText(quest, text));
                     } else if (st == RE::QUEST_OBJECTIVE_STATE::kCompletedDisplayed) {
-                        qs.completedObjectives.emplace_back(text);
+                        qs.completedObjectives.emplace_back(ResolveObjectiveText(quest, text));
                     }
                 }
                 bucket.activeQuests.push_back(std::move(qs));
@@ -1256,7 +1598,7 @@ namespace
         // --------------------------------------------------------
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.0.1\",\n";
+        js << "  \"version\": \"2.0.2\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -1458,7 +1800,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.0.1 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.0.2 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
