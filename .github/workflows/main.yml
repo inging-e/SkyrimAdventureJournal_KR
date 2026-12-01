@@ -20,7 +20,7 @@ jobs:
       - name: Setup vcpkg and install dependencies
         shell: pwsh
         run: |
-          $vcpkgRoot = $env:VCPKG_INSTALLATION_ROOT
+          $vcpkgRoot =$env:VCPKG_INSTALLATION_ROOT
           if (-not $vcpkgRoot -or -not (Test-Path "$vcpkgRoot\vcpkg.exe")) {
             if (Test-Path "C:\vcpkg\vcpkg.exe") {
               $vcpkgRoot = "C:\vcpkg"
@@ -30,7 +30,7 @@ jobs:
               $vcpkgRoot = "C:\vcpkg"
             }
           }
-          "VCPKG_ROOT=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "VCPKG_ROOT=$vcpkgRoot" \vert{} Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           & "$vcpkgRoot\vcpkg.exe" install spdlog:x64-windows-static-md rapidcsv:x64-windows-static-md xbyak:x64-windows-static-md
 
       - name: Configure CMake (SE + AE Universal)
@@ -62,9 +62,12 @@ jobs:
           }
           Copy-Item $dll.FullName -Destination "dist/SKSE/Plugins/SkyrimAdventureJournal.dll"
           Copy-Item "SkyrimAdventureJournal.ini" -Destination "dist/SKSE/Plugins/SkyrimAdventureJournal.ini"
+          if (Test-Path "SkyrimAdventureJournal_Book.html") {
+            Copy-Item "SkyrimAdventureJournal_Book.html" -Destination "dist/SkyrimAdventureJournal_Book.html"
+          }
 
       - name: Upload SkyrimAdventureJournal (SE+AE Universal)
         uses: actions/upload-artifact@v4
         with:
-          name: SkyrimAdventureJournal-v2-Universal
+          name: SkyrimAdventureJournal-v2.1-Universal
           path: dist/
