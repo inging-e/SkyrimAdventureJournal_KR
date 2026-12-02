@@ -1018,6 +1018,82 @@ namespace
         }
     }
 
+    // 닐신 섀터쉴드 실제 생사 판정 (RefID 0x0001B139 우선 검증 + 윈드헬름 NPC 블록 이름 검증 폴백 + 1회 캐시)
+    __declspec(noinline) void CheckNilsineDeadImpl(bool* a_outIsDead)
+    {
+        *a_outIsDead = false;
+
+        static RE::FormID s_cachedNilsineRefId = 0;
+        static bool s_nilsineScanDone = false;
+
+        auto isNilsineActor = [](RE::Actor* a_actor) -> bool {
+            if (!a_actor) {
+                return false;
+            }
+            const char* nm = a_actor->GetName();
+            if (!nm || nm[0] == '\0') {
+                return false;
+            }
+            std::string nmStr(nm);
+            std::string nmLow = ToLowerAscii(nmStr);
+            return nmLow.find("nilsine") != std::string::npos ||
+                   nmStr.find("닐신") != std::string::npos ||
+                   nmStr.find("닐시네") != std::string::npos ||
+                   nmStr.find("닐사인") != std::string::npos;
+        };
+
+        const RE::FormID fastCandidates[2] = { s_cachedNilsineRefId, 0x0001B139 };
+        for (RE::FormID cid : fastCandidates) {
+            if (cid == 0) {
+                continue;
+            }
+            auto* rawForm = RE::TESForm::LookupByID(cid);
+            if (rawForm && rawForm->GetFormType() == RE::FormType::ActorCharacter) {
+                auto* actor = static_cast<RE::Actor*>(rawForm);
+                if (isNilsineActor(actor)) {
+                    s_cachedNilsineRefId = cid;
+                    *a_outIsDead = actor->IsDead();
+                    return;
+                }
+            }
+        }
+
+        if (s_nilsineScanDone) {
+            return;
+        }
+        s_nilsineScanDone = true;
+
+        for (RE::FormID id = 0x0001B080; id <= 0x0001B27F; ++id) {
+            if (id == 0x0001B139) {
+                continue;
+            }
+            auto* rawForm = RE::TESForm::LookupByID(id);
+            if (!rawForm || rawForm->GetFormType() != RE::FormType::ActorCharacter) {
+                continue;
+            }
+            auto* actor = static_cast<RE::Actor*>(rawForm);
+            if (isNilsineActor(actor)) {
+                s_cachedNilsineRefId = id;
+                *a_outIsDead = actor->IsDead();
+                return;
+            }
+        }
+    }
+
+    bool SafeCheckNilsineDeadSEH(bool* a_outIsDead)
+    {
+        if (!a_outIsDead) {
+            return false;
+        }
+        __try {
+            CheckNilsineDeadImpl(a_outIsDead);
+            return true;
+        } __except (1) {
+            *a_outIsDead = false;
+            return false;
+        }
+    }
+
     template <class WordT>
     bool IsWordKnownCompileSafe(WordT* a_word)
     {
@@ -2081,14 +2157,6 @@ namespace
             auto* q = findQuest(edidLow);
             return q && q->IsCompleted();
         };
-        auto isQuestActive = [&](const char* edidLow) -> bool {
-            auto* q = findQuest(edidLow);
-            return q && q->IsRunning() && !q->IsCompleted();
-        };
-        auto isQuestStarted = [&](const char* edidLow) -> bool {
-            auto* q = findQuest(edidLow);
-            return q && (q->IsRunning() || q->IsCompleted() || q->GetCurrentStageID() > 0);
-        };
         auto isQuestStageAtLeast = [&](const char* edidLow, std::uint16_t minStage) -> bool {
             auto* q = findQuest(edidLow);
             return q && (q->IsCompleted() || q->GetCurrentStageID() >= minStage);
@@ -2572,7 +2640,7 @@ namespace
             setCollect("db_hidden_knowledge", blackBooks, 5);
         }
 
-        // 13. Rumor Flags ('들리는 소문' 탭 전용 — 추가 부하 0%)
+        // 13. Rumor Flags ('들리는 소문' 탭 전용 — Start Game Enabled 오탐 차단, v2.2.2)
         auto hasDiscoveredLocAny = [&](const std::vector<const char*>& kws) -> bool {
             for (const auto& loc : recordedLocsCopy) {
                 std::string low = ToLowerAscii(loc);
@@ -2583,7 +2651,7 @@ namespace
             return false;
         };
 
-bool rfMq101Done = isQuestDone("mq101");
+        bool rfMq101Done = isQuestDone("mq101");
         bool rfMq103Done = isQuestDone("mq103");
         bool rfMq105Done = isQuestDone("mq105");
         bool rfMq201Done = isQuestDone("mq201");
@@ -2595,7 +2663,8 @@ bool rfMq101Done = isQuestDone("mq101");
         bool rfHallVisited = hasDiscoveredLocAny({ "경계병의 회관", "경계자의 회관", "hall of the vigilant" });
         bool rfDbJoined = isQuestDone("db02") || isQuestStageAtLeast("db03", 5);
         bool rfDbWeddingDone = isQuestDone("db07");
-        bool rfDbNilsineDead = isQuestStageAtLeast("db03", 35);
+        bool rfDbNilsineDead = false;
+        SafeCheckNilsineDeadSEH(&rfDbNilsineDead);
         bool rfCwFinaleDone = isQuestDone("cwfinale");
         bool rfTruceDone = isQuestDone("mq302");
         bool rfDa05Started = isQuestStageAtLeast("da05", 50);
@@ -2625,7 +2694,7 @@ bool rfMq101Done = isQuestDone("mq101");
             WriteJournalPromptHeader(txt, isFemale);
 
             txt << "====================================================================\n";
-            txt << "[스카이림 모험 원본 데이터 v2.2.1]\n";
+            txt << "[스카이림 모험 원본 데이터 v2.2.2]\n";
             txt << "기록 시각: " << GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S") << " (" << triggerReason << ")\n";
             txt << "====================================================================\n\n";
 
@@ -2748,7 +2817,7 @@ bool rfMq101Done = isQuestDone("mq101");
 
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.2.1\",\n";
+        js << "  \"version\": \"2.2.2\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -3418,7 +3487,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.2.1 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.2.2 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
