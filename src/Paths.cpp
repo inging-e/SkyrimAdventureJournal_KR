@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -17,6 +18,21 @@ namespace JournalPaths
 {
     namespace
     {
+        constexpr std::uintmax_t kMaxPortraitBytes = 1536ULL * 1024ULL; // 1.5 MB 상한 (프리징 방지)
+        constexpr std::uintmax_t kMaxAiJsonBytes = 512ULL * 1024ULL;    // 512 KB 상한
+
+        struct CachedFileText
+        {
+            std::filesystem::path path;
+            std::filesystem::file_time_type mtime{};
+            std::uintmax_t size = 0;
+            std::string content;
+        };
+
+        std::mutex g_cacheMtx;
+        CachedFileText g_portraitCache;
+        CachedFileText g_aiJsonCache;
+
         std::string Trim(std::string s)
         {
             auto isSpace = [](unsigned char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; };
@@ -43,6 +59,47 @@ namespace JournalPaths
                 return static_cast<char>(std::toupper(c));
             });
             return s;
+        }
+
+        std::string StripUtf8Bom(std::string s)
+        {
+            if (s.size() >= 3 &&
+                static_cast<unsigned char>(s[0]) == 0xEF &&
+                static_cast<unsigned char>(s[1]) == 0xBB &&
+                static_cast<unsigned char>(s[2]) == 0xBF) {
+                s.erase(0, 3);
+            }
+            return s;
+        }
+
+        std::string StripInlineComment(const std::string& raw)
+        {
+            std::string t = Trim(raw);
+            if (t == ";") {
+                return t; // 세미콜론 키 단독 입력 허용
+            }
+            bool inQuotes = false;
+            for (std::size_t i = 0; i < t.size(); ++i) {
+                char c = t[i];
+                if (c == '"') {
+                    inQuotes = !inQuotes;
+                    continue;
+                }
+                if (!inQuotes) {
+                    if (c == ';') {
+                        t = Trim(t.substr(0, i));
+                        break;
+                    }
+                    if (c == '#' && (i == 0 || t[i - 1] == ' ' || t[i - 1] == '\t')) {
+                        t = Trim(t.substr(0, i));
+                        break;
+                    }
+                }
+            }
+            if (t.size() >= 2 && t.front() == '"' && t.back() == '"') {
+                t = t.substr(1, t.size() - 2);
+            }
+            return t;
         }
 
         std::vector<std::string> SplitPlus(const std::string& s)
@@ -82,8 +139,21 @@ namespace JournalPaths
             return result;
         }
 
-        std::filesystem::path GetProfileSavesJournalFolder()
+        std::filesystem::path GetProfileSavesJournalFolder(const std::filesystem::path& skseLogDir)
         {
+            // 1순위: 현재 실행 중인 SKSE 로그 경로 기준 (Steam / GOG / MO2 프로파일 자동 일치)
+            if (!skseLogDir.empty()) {
+                std::filesystem::path norm = skseLogDir.lexically_normal();
+                if (norm.filename().empty() && norm.has_parent_path()) {
+                    norm = norm.parent_path();
+                }
+                std::filesystem::path myGamesSkyrim = norm.parent_path();
+                if (!myGamesSkyrim.empty()) {
+                    return myGamesSkyrim / L"Saves" / L"SkyrimAdventureJournal";
+                }
+            }
+
+            // 2순위: 기본 문서 폴더 폴백
             auto docs = GetKnownFolder(FOLDERID_Documents);
             if (!docs.empty()) {
                 auto steamSaves = docs / L"My Games" / L"Skyrim Special Edition" / L"Saves";
@@ -98,32 +168,27 @@ namespace JournalPaths
             return std::filesystem::current_path() / L"SkyrimAdventureJournal";
         }
 
-        std::filesystem::path GetDesktopJournalFolder()
+        std::filesystem::path GetDesktopJournalFolder(const std::filesystem::path& skseLogDir)
         {
             auto desktop = GetKnownFolder(FOLDERID_Desktop);
             if (!desktop.empty()) {
                 return desktop / L"스카이림_여행기";
             }
-            return GetProfileSavesJournalFolder();
+            return GetProfileSavesJournalFolder(skseLogDir);
         }
 
         std::unordered_map<std::string, std::string> ReadIniKeyValues()
         {
             std::unordered_map<std::string, std::string> kv;
             std::filesystem::path iniPath = GetPluginDirectory() / L"SkyrimAdventureJournal.ini";
-            std::ifstream ifs(iniPath);
+            std::ifstream ifs(iniPath, std::ios::in | std::ios::binary);
             if (!ifs.is_open()) {
                 return kv;
             }
 
             std::string line;
             while (std::getline(ifs, line)) {
-                if (line.size() >= 3 &&
-                    static_cast<unsigned char>(line[0]) == 0xEF &&
-                    static_cast<unsigned char>(line[1]) == 0xBB &&
-                    static_cast<unsigned char>(line[2]) == 0xBF) {
-                    line.erase(0, 3);
-                }
+                line = StripUtf8Bom(std::move(line));
                 std::string trimmed = Trim(line);
                 if (trimmed.empty() || trimmed[0] == ';' || trimmed[0] == '#' || trimmed[0] == '[') {
                     continue;
@@ -133,12 +198,69 @@ namespace JournalPaths
                     continue;
                 }
                 std::string key = ToLowerAscii(Trim(trimmed.substr(0, eq)));
-                std::string val = Trim(trimmed.substr(eq + 1));
+                std::string val = StripInlineComment(trimmed.substr(eq + 1));
                 if (!key.empty()) {
                     kv[std::move(key)] = std::move(val);
                 }
             }
             return kv;
+        }
+
+        std::string Base64Encode(const std::vector<std::uint8_t>& data)
+        {
+            static constexpr char kTable[] =
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            std::string out;
+            out.reserve(((data.size() + 2) / 3) * 4);
+
+            std::size_t i = 0;
+            while (i + 3 <= data.size()) {
+                std::uint32_t n = (static_cast<std::uint32_t>(data[i]) << 16) |
+                                  (static_cast<std::uint32_t>(data[i + 1]) << 8) |
+                                  static_cast<std::uint32_t>(data[i + 2]);
+                out.push_back(kTable[(n >> 18) & 0x3F]);
+                out.push_back(kTable[(n >> 12) & 0x3F]);
+                out.push_back(kTable[(n >> 6) & 0x3F]);
+                out.push_back(kTable[n & 0x3F]);
+                i += 3;
+            }
+
+            if (i < data.size()) {
+                std::uint32_t n = static_cast<std::uint32_t>(data[i]) << 16;
+                if (i + 1 < data.size()) {
+                    n |= static_cast<std::uint32_t>(data[i + 1]) << 8;
+                }
+                out.push_back(kTable[(n >> 18) & 0x3F]);
+                out.push_back(kTable[(n >> 12) & 0x3F]);
+                out.push_back((i + 1 < data.size()) ? kTable[(n >> 6) & 0x3F] : '=');
+                out.push_back('=');
+            }
+            return out;
+        }
+
+        std::string ExtractJsonObjectText(std::string raw)
+        {
+            raw = Trim(StripUtf8Bom(std::move(raw)));
+            if (raw.empty()) {
+                return "";
+            }
+
+            // 마크다운 코드블록(```json ... ```) 자동 제거
+            auto firstFence = raw.find("```");
+            if (firstFence != std::string::npos) {
+                auto contentStart = raw.find('\n', firstFence + 3);
+                if (contentStart != std::string::npos) {
+                    auto closeFence = raw.find("```", contentStart + 1);
+                    if (closeFence != std::string::npos) {
+                        raw = Trim(raw.substr(contentStart + 1, closeFence - contentStart - 1));
+                    }
+                }
+            }
+
+            if (raw.size() < 2 || raw.front() != '{' || raw.back() != '}') {
+                return "";
+            }
+            return raw;
         }
     }
 
@@ -151,9 +273,27 @@ namespace JournalPaths
         if (needed <= 0) {
             return std::filesystem::path(utf8);
         }
-        std::wstring wide(static_cast<size_t>(needed), L'\0');
+        std::wstring wide(static_cast<std::size_t>(needed), L'\0');
         MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), wide.data(), needed);
         return std::filesystem::path(wide);
+    }
+
+    std::string PathToUtf8(const std::filesystem::path& path)
+    {
+        if (path.empty()) {
+            return "";
+        }
+        const std::wstring wide = path.wstring();
+        if (wide.empty()) {
+            return "";
+        }
+        int needed = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0, nullptr, nullptr);
+        if (needed <= 0) {
+            return "";
+        }
+        std::string utf8(static_cast<std::size_t>(needed), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), utf8.data(), needed, nullptr, nullptr);
+        return utf8;
     }
 
     std::filesystem::path GetPluginDirectory()
@@ -173,7 +313,7 @@ namespace JournalPaths
         return std::filesystem::current_path();
     }
 
-    std::filesystem::path GetOutputDirectory()
+    std::filesystem::path GetOutputDirectory(const std::filesystem::path& skseLogDir)
     {
         auto kv = ReadIniKeyValues();
         auto it = kv.find("outputfolder");
@@ -181,14 +321,14 @@ namespace JournalPaths
             const std::string& val = it->second;
             std::string lowerVal = ToLowerAscii(val);
             if (val.empty() || lowerVal == "profile" || lowerVal == "saves") {
-                return GetProfileSavesJournalFolder();
+                return GetProfileSavesJournalFolder(skseLogDir);
             }
             if (lowerVal == "desktop") {
-                return GetDesktopJournalFolder();
+                return GetDesktopJournalFolder(skseLogDir);
             }
             return Utf8ToPath(val);
         }
-        return GetProfileSavesJournalFolder();
+        return GetProfileSavesJournalFolder(skseLogDir);
     }
 
     std::uint32_t ParseKeyNameToScanCode(const std::string& keyName)
@@ -245,7 +385,6 @@ namespace JournalPaths
             return it->second;
         }
 
-        // 숫자(10진수) 또는 0x로 시작하는 16진수 DXScanCode 직접 입력 지원
         try {
             std::size_t idx = 0;
             unsigned long parsed = std::stoul(low, &idx, 0);
@@ -268,6 +407,12 @@ namespace JournalPaths
         }
         if (auto it = kv.find("pausegameonopen"); it != kv.end()) {
             cfg.pauseGameOnOpen = ParseBoolValue(it->second, true);
+        }
+        if (auto it = kv.find("enableautoportrait"); it != kv.end()) {
+            cfg.enableAutoPortrait = ParseBoolValue(it->second, true);
+        }
+        if (auto it = kv.find("enableaiautooverlay"); it != kv.end()) {
+            cfg.enableAiAutoOverlay = ParseBoolValue(it->second, true);
         }
 
         // 1) ToggleModifier 먼저 해석
@@ -354,5 +499,151 @@ namespace JournalPaths
         return (ctrlDown == cfg.requireCtrl) &&
                (altDown == cfg.requireAlt) &&
                (shiftDown == cfg.requireShift);
+    }
+
+    std::string LoadPortraitDataUrl(
+        const std::filesystem::path& outDir,
+        const std::string& safePlayerName,
+        bool* outTooLarge)
+    {
+        if (outTooLarge) {
+            *outTooLarge = false;
+        }
+        if (outDir.empty()) {
+            return "";
+        }
+
+        struct Candidate
+        {
+            std::filesystem::path path;
+            const char* mime;
+        };
+
+        std::vector<Candidate> candidates;
+        if (!safePlayerName.empty()) {
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_portrait.jpg"),  "image/jpeg" });
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_portrait.jpeg"), "image/jpeg" });
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_portrait.png"),  "image/png" });
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_portrait.webp"), "image/webp" });
+        }
+        candidates.push_back({ outDir / L"portrait.jpg",  "image/jpeg" });
+        candidates.push_back({ outDir / L"portrait.jpeg", "image/jpeg" });
+        candidates.push_back({ outDir / L"portrait.png",  "image/png" });
+        candidates.push_back({ outDir / L"portrait.webp", "image/webp" });
+
+        std::error_code ec;
+        for (const auto& c : candidates) {
+            if (!std::filesystem::exists(c.path, ec) || !std::filesystem::is_regular_file(c.path, ec)) {
+                continue;
+            }
+            auto fsize = std::filesystem::file_size(c.path, ec);
+            if (ec || fsize == 0) {
+                continue;
+            }
+            if (fsize > kMaxPortraitBytes) {
+                if (outTooLarge) {
+                    *outTooLarge = true;
+                }
+                return "";
+            }
+            auto mtime = std::filesystem::last_write_time(c.path, ec);
+            if (ec) {
+                continue;
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                if (g_portraitCache.path == c.path &&
+                    g_portraitCache.mtime == mtime &&
+                    g_portraitCache.size == fsize &&
+                    !g_portraitCache.content.empty()) {
+                    return g_portraitCache.content;
+                }
+            }
+
+            std::ifstream ifs(c.path, std::ios::in | std::ios::binary);
+            if (!ifs.is_open()) {
+                return "";
+            }
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(fsize));
+            if (!ifs.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
+                return "";
+            }
+
+            std::string dataUrl = std::string("data:") + c.mime + ";base64," + Base64Encode(bytes);
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                g_portraitCache = { c.path, mtime, fsize, dataUrl };
+            }
+            return dataUrl;
+        }
+        return "";
+    }
+
+    std::string LoadAiOverrideJson(
+        const std::filesystem::path& outDir,
+        const std::string& safePlayerName,
+        bool* outTooLarge)
+    {
+        if (outTooLarge) {
+            *outTooLarge = false;
+        }
+        if (outDir.empty()) {
+            return "";
+        }
+
+        std::vector<std::filesystem::path> candidates;
+        if (!safePlayerName.empty()) {
+            candidates.push_back(outDir / Utf8ToPath(safePlayerName + "_ai.json"));
+            candidates.push_back(outDir / Utf8ToPath(safePlayerName + "_ai.txt"));
+        }
+        candidates.push_back(outDir / L"journal_ai.json");
+
+        std::error_code ec;
+        for (const auto& p : candidates) {
+            if (!std::filesystem::exists(p, ec) || !std::filesystem::is_regular_file(p, ec)) {
+                continue;
+            }
+            auto fsize = std::filesystem::file_size(p, ec);
+            if (ec || fsize == 0) {
+                continue;
+            }
+            if (fsize > kMaxAiJsonBytes) {
+                if (outTooLarge) {
+                    *outTooLarge = true;
+                }
+                return "";
+            }
+            auto mtime = std::filesystem::last_write_time(p, ec);
+            if (ec) {
+                continue;
+            }
+
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                if (g_aiJsonCache.path == p &&
+                    g_aiJsonCache.mtime == mtime &&
+                    g_aiJsonCache.size == fsize) {
+                    return g_aiJsonCache.content;
+                }
+            }
+
+            std::ifstream ifs(p, std::ios::in | std::ios::binary);
+            if (!ifs.is_open()) {
+                return "";
+            }
+            std::string raw(static_cast<std::size_t>(fsize), '\0');
+            if (!ifs.read(raw.data(), static_cast<std::streamsize>(raw.size()))) {
+                return "";
+            }
+
+            std::string cleaned = ExtractJsonObjectText(std::move(raw));
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                g_aiJsonCache = { p, mtime, fsize, cleaned };
+            }
+            return cleaned;
+        }
+        return "";
     }
 }
