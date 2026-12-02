@@ -1,3 +1,6 @@
+// ============================================================================
+// SkyrimAdventureJournal - src/main.cpp (v2.2.3) [Part 1 / 4]
+// ============================================================================
 #include "PCH.h"
 #include "Paths.h"
 #include "PrismaUI_API.h"
@@ -166,6 +169,19 @@ namespace
         std::string standingStone;
         std::string shrineBlessing;
         std::string wintersunDeity;
+    };
+
+    struct LocalizedNamesResult
+    {
+        std::map<std::string, std::string> entries;
+        RE::BGSLocation* hallOfVigilantLoc = nullptr;
+        RE::BGSLocation* bloatedGrottoLoc = nullptr;
+    };
+
+    struct MapMarkerVisitResult
+    {
+        bool hallVisited = false;
+        bool bloatedVisited = false;
     };
 
     struct SnapshotResult
@@ -683,9 +699,128 @@ namespace
         }
     }
 
-    bool IsBlockedFaction(RE::TESFaction* fac, const std::string& displayName, const std::string& edid)
+    bool IsOfficialEsmSource(const std::string& srcLow)
     {
-        std::string src = ToLowerAscii(GetSourceFileName(fac));
+        return srcLow == "skyrim.esm" ||
+               srcLow == "update.esm" ||
+               srcLow == "dawnguard.esm" ||
+               srcLow == "hearthfires.esm" ||
+               srcLow == "dragonborn.esm";
+    }
+
+    // 공백 없는 영문 카멜케이스 개발자용 내부 팩션명 차단 (예: WEPrisonerFreedCombatCaptorFaction)
+    bool IsDevCamelCaseFactionName(const std::string& rawName)
+    {
+        if (rawName.size() <= 7) {
+            return false;
+        }
+        if (rawName.compare(rawName.size() - 7, 7, "Faction") != 0) {
+            return false;
+        }
+        bool hasPrefixUpper = false;
+        bool hasPrefixLower = false;
+        for (std::size_t i = 0; i < rawName.size(); ++i) {
+            unsigned char c = static_cast<unsigned char>(rawName[i]);
+            if (c >= 0x80 || c == ' ' || c == '\t') {
+                return false;
+            }
+            if (i < rawName.size() - 7) {
+                if (c >= 'A' && c <= 'Z') hasPrefixUpper = true;
+                if (c >= 'a' && c <= 'z') hasPrefixLower = true;
+            }
+        }
+        return hasPrefixUpper || hasPrefixLower;
+    }
+
+    // 공식 ESM 출처 팩션은 실제 가입 가능한 공식 길드/세력 화이트리스트만 통과 (AI·인카운터 제어용 팩션 원천 차단)
+    bool IsOfficialJoinableFaction(RE::TESFaction* fac, const std::string& rawName, const std::string& edidLow)
+    {
+        if (!fac) {
+            return false;
+        }
+
+        // 1) 검증된 공식 바닐라 길드 FormID
+        RE::FormID fid = fac->GetFormID();
+        switch (fid) {
+        case 0x00048362: // CompanionsFaction
+        case 0x00029DA9: // ThievesGuildFaction
+        case 0x0001F259: // CollegeofWinterholdFaction
+        case 0x0001BDB3: // DarkBrotherhoodFaction
+        case 0x0002BF9A: // CWImperialFaction
+        case 0x0002BF9B: // CWSonsFaction
+            return true;
+        default:
+            break;
+        }
+
+        // 2) 공식 길드/세력 EditorID 화이트리스트
+        static const std::unordered_set<std::string> kOfficialGuildEdids = {
+            "companionsfaction",
+            "thievesguildfaction",
+            "collegeofwinterholdfaction",
+            "darkbrotherhoodfaction",
+            "bardscollegefaction",
+            "dlc1hunterfaction",
+            "dlc1vampirefaction",
+            "cwimperialfaction",
+            "cwsonsfaction",
+            "greybeardfaction",
+            "bladesfaction"
+        };
+        if (!edidLow.empty()) {
+            return kOfficialGuildEdids.contains(edidLow);
+        }
+
+        // 3) po3_Tweaks 미설치 환경(EDID 빈 문자열) 대비 공식 세력 표시명 엄격 매칭
+        std::string rawLow = ToLowerAscii(rawName);
+        if (IsDevCamelCaseFactionName(rawName)) {
+            return false;
+        }
+        static const std::vector<const char*> kOfficialNoise = {
+            "makes enemy", "enemy", "captor", "combat", "weprisoner", "prisoner",
+            "crime", "guard", "dialogue", "dialog", "faction", "potential",
+            "current", "dismissed", "citizen", "bandit", "job", "dummy", "debug", "test"
+        };
+        if (ContainsAny(rawLow, kOfficialNoise)) {
+            return false;
+        }
+        static const std::vector<const char*> kOfficialNames = {
+            "컴패니언즈", "컴패니언", "동료단", "companions",
+            "도둑 길드", "도둑길드", "thieves guild",
+            "윈터홀드 마법대학", "윈터홀드 대학", "마법대학", "college of winterhold",
+            "다크 브라더후드", "다크브라더후드", "암흑 형제단", "dark brotherhood",
+            "바드 대학", "바드대학", "음유시인 대학", "bards college",
+            "던가드", "여명수비대", "새벽수비대", "dawnguard",
+            "볼키하르", "volkihar",
+            "제국군", "제국 군단", "imperial legion",
+            "스톰클록", "폭풍망토", "stormcloak",
+            "그레이비어드", "회색수염", "greybeard",
+            "블레이드", "칼날단", "blades"
+        };
+        return ContainsAny(rawLow, kOfficialNames);
+    }
+
+    bool IsBlockedFaction(RE::TESFaction* fac, const std::string& rawName, const std::string& displayName, const std::string& edid)
+    {
+        if (!fac) {
+            return true;
+        }
+        std::string srcLow = ToLowerAscii(GetSourceFileName(fac));
+        std::string edidLow = ToLowerAscii(edid);
+
+        // 공식 ESM 5종: 실제 가입 가능한 공식 길드/세력 화이트리스트만 허용
+        if (IsOfficialEsmSource(srcLow)) {
+            return !IsOfficialJoinableFaction(fac, rawName, edidLow);
+        }
+
+        // 알려진 주요 서드파티 길드(드래곤본 박물관 / 모험가 길드) 우선 허용
+        if (edidLow == "dbm_explorersguildfaction" ||
+            edidLow == "dbm_museumfaction" ||
+            edidLow.find("hsorank") != std::string::npos) {
+            return false;
+        }
+
+        // 서드파티 유틸리티·프레임워크·성인/동료 내부 팩션 출처 차단
         static const std::vector<const char*> kBadSources = {
             "schlong", "sos", "ostim", "ocum", "oinflation", "ovirginity", "osmp", "osound",
             "osa.esm", "sexlab", "amorousadventures", "aa_ostim", "moreadventuresforostim",
@@ -694,22 +829,31 @@ namespace
             "racemenu", "obody", "xpmse", "cbbe", "3bbb", "fnis", "precision",
             "valhalla", "ordinator", "experience", "sunhelm", "biggie traits",
             "traits autopop", "the book of origins", "faction ranks", "smartharvest",
-            "dress up lovers", "skyrimoutfitsystem", "sacrosanct", "growl"
+            "dress up lovers", "skyrimoutfitsystem", "sacrosanct", "growl",
+            "xxsutility", "utility", "framework", "system", "script",
+            "helper", "tracker", "storage", "config", "mcm"
         };
-        if (ContainsAny(src, kBadSources)) {
+        if (ContainsAny(srcLow, kBadSources)) {
             return true;
         }
 
+        // 공백 없는 영문 카멜케이스 개발자용 내부명 차단
+        if (IsDevCamelCaseFactionName(rawName)) {
+            return true;
+        }
+
+        std::string rawLow = ToLowerAscii(rawName);
         std::string nameLow = ToLowerAscii(displayName);
-        std::string edidLow = ToLowerAscii(edid);
         static const std::vector<const char*> kBadNames = {
             "charm faction", "allegiance faction", "player faction", "potential follower",
             "current follower", "dismissed follower", "shares horse", "version",
             "dialog setup", "stagefaction", "lovers count", "futanari", "schlong",
             "virgin", "pregnant", "slave", "erotic", "ostim", "sexlab", "debug",
-            "dummy", "test", "프레임워크", "동료 팩션", "부모 팩션"
+            "dummy", "test", "프레임워크", "동료 팩션", "부모 팩션",
+            "utility", "framework", "system", "script", "makes enemy", "captor",
+            "combat", "weprisoner", "helper", "tracker", "storage", "config", "mcm"
         };
-        if (ContainsAny(nameLow, kBadNames) || ContainsAny(edidLow, kBadNames)) {
+        if (ContainsAny(rawLow, kBadNames) || ContainsAny(nameLow, kBadNames) || ContainsAny(edidLow, kBadNames)) {
             return true;
         }
         return false;
@@ -736,6 +880,8 @@ namespace
             { "dlc1vampirefaction",         "볼키하르 뱀파이어" },
             { "cwimperialfaction",          "제국군" },
             { "cwsonsfaction",              "스톰클록" },
+            { "greybeardfaction",           "그레이비어드" },
+            { "bladesfaction",              "블레이드" },
             { "dbm_explorersguildfaction",  "드래곤본 박물관" },
             { "dbm_museumfaction",          "드래곤본 박물관" },
             { "hsorank",                    "모험가 길드" }
@@ -772,10 +918,17 @@ namespace
         if (nameStr == "암흑 형제단" || nameStr == "다크브라더후드") {
             return "다크 브라더후드";
         }
+        if (nameStr == "회색수염") {
+            return "그레이비어드";
+        }
+        if (nameStr == "칼날단") {
+            return "블레이드";
+        }
 
         return nameStr;
     }
-
+// ==================== [END OF PART 1 / 4] ====================
+// ==================== [START OF PART 2 / 4] ====================
     // --------------------------------------------------------
     // Compile-safe & SEH-protected helpers (SE 1.5.97 + AE safe)
     // 주의: __try 함수 내부에는 C++ 소멸자 객체를 두지 않고 noinline 헬퍼로 분리 (MSVC C2712 방지)
@@ -944,13 +1097,15 @@ namespace
         for (const auto& [id, pair] : activeFactions) {
             auto* fac = pair.first;
             std::int8_t rank = pair.second;
+            const char* rawNamePtr = fac->GetName();
+            std::string rawName = (rawNamePtr && rawNamePtr[0] != '\0') ? std::string(rawNamePtr) : "";
             std::string facName = ResolveFriendlyFactionName(fac);
             if (facName.empty()) {
                 continue;
             }
             const char* edidRaw = fac->GetFormEditorID();
             std::string edid = (edidRaw && edidRaw[0] != '\0') ? std::string(edidRaw) : "";
-            if (IsBlockedFaction(fac, facName, edid)) {
+            if (IsBlockedFaction(fac, rawName, facName, edid)) {
                 continue;
             }
 
@@ -1207,6 +1362,356 @@ namespace
         if constexpr (requires { a_cm->textEntryCount; }) {
             return a_cm->textEntryCount > 0;
         } else {
+            return false;
+        }
+    }
+
+    // --------------------------------------------------------
+    // 인게임 한패 단어 자동 추출 (localizedNames 57키 — SEH 보호, 추측 FormID 배제)
+    // --------------------------------------------------------
+    __declspec(noinline) void CollectLocalizedNamesImpl(
+        RE::TESDataHandler* a_dh,
+        bool a_dlcDawnguard,
+        bool a_dlcHearthfire,
+        bool a_dlcDragonborn,
+        bool a_modLotd,
+        bool a_modVigilant,
+        const std::unordered_map<std::string, std::string>* a_ccPluginToKey,
+        LocalizedNamesResult* a_out)
+    {
+        if (!a_dh || !a_out) {
+            return;
+        }
+
+        auto trySet = [&](const char* key, const char* rawName) {
+            if (!key || !rawName || rawName[0] == '\0') {
+                return;
+            }
+            if (a_out->entries.find(key) == a_out->entries.end()) {
+                a_out->entries[key] = rawName;
+            }
+        };
+
+        // 1) 이미 검증된 RefID 기반 NPC 우선 조회 (po3_Tweaks 미설치 환경에서도 100% 동작)
+        if (auto* barbas = RE::TESForm::LookupByID(0x00052536);
+            barbas && barbas->GetFormType() == RE::FormType::ActorCharacter) {
+            trySet("npc_barbas", barbas->GetName());
+        }
+        if (auto* silus = RE::TESForm::LookupByID(0x000240CE);
+            silus && silus->GetFormType() == RE::FormType::ActorCharacter) {
+            trySet("npc_silus", silus->GetName());
+        }
+
+        // 2) TESNPC 단일 패스 스캔 (바닐라/DLC EDID 매칭 + LOTD/Vigilant 플러그인·이름 매칭)
+        static const std::unordered_map<std::string, const char*> kNpcEdidMap = {
+            { "vilkas",               "npc_vilkas" },
+            { "tolfdir",              "npc_tolfdir" },
+            { "brynjolf",             "npc_brynjolf" },
+            { "viarmo",               "npc_viarmo" },
+            { "nazir",                "npc_nazir" },
+            { "dlc1isran",            "npc_isran" },
+            { "legaterikke",          "npc_rikke" },
+            { "galmar",               "npc_galmar" },
+            { "farengarsecretfire",   "npc_farengar" },
+            { "cicero",               "npc_cicero" },
+            { "narfi",                "npc_narfi" },
+            { "evettesan",            "npc_evette" },
+            { "malborn",              "npc_malborn" },
+            { "da03barbas",           "npc_barbas" },
+            { "da07silusvesuius",     "npc_silus" },
+            { "brotherverulus",       "npc_verulus" },
+            { "da16erandur",          "npc_erandur" },
+            { "astrid",               "npc_astrid" }
+        };
+
+        for (auto* npc : a_dh->GetFormArray<RE::TESNPC>()) {
+            if (!npc) {
+                continue;
+            }
+            const char* nm = npc->GetName();
+            if (!nm || nm[0] == '\0') {
+                continue;
+            }
+            std::string srcLow = ToLowerAscii(GetSourceFileName(npc));
+            const char* edidRaw = npc->GetFormEditorID();
+            std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+
+            if (srcLow == "skyrim.esm" || (a_dlcDawnguard && srcLow == "dawnguard.esm")) {
+                if (!edidLow.empty()) {
+                    if (auto it = kNpcEdidMap.find(edidLow); it != kNpcEdidMap.end()) {
+                        trySet(it->second, nm);
+                    } else if (srcLow == "skyrim.esm" && edidLow.find("nahkriin") != std::string::npos) {
+                        trySet("npc_nahkriin", nm);
+                    }
+                }
+            } else if (a_modLotd && srcLow == "legacyofthedragonborn.esm") {
+                if (a_out->entries.find("npc_auryen") == a_out->entries.end()) {
+                    std::string nmStr(nm);
+                    std::string nmLow = ToLowerAscii(nmStr);
+                    if ((!edidLow.empty() && edidLow.find("auryen") != std::string::npos) ||
+                        nmLow.find("auryen") != std::string::npos ||
+                        nmStr.find("오리엔") != std::string::npos ||
+                        nmStr.find("아우리엔") != std::string::npos) {
+                        trySet("npc_auryen", nm);
+                    }
+                }
+            } else if (a_modVigilant && srcLow == "vigilant.esm") {
+                if (a_out->entries.find("npc_altano") == a_out->entries.end()) {
+                    std::string nmStr(nm);
+                    std::string nmLow = ToLowerAscii(nmStr);
+                    if ((!edidLow.empty() && edidLow.find("altano") != std::string::npos) ||
+                        nmLow.find("altano") != std::string::npos ||
+                        nmStr.find("알타노") != std::string::npos) {
+                        trySet("npc_altano", nm);
+                    }
+                }
+            }
+        }
+
+        // 3) TESWorldSpace 스캔 (엔진 기본 EDID 유지: 솔스트하임·스쿨다픈)
+        for (auto* ws : a_dh->GetFormArray<RE::TESWorldSpace>()) {
+            if (!ws) {
+                continue;
+            }
+            const char* nm = ws->GetName();
+            if (!nm || nm[0] == '\0') {
+                continue;
+            }
+            const char* edidRaw = ws->GetFormEditorID();
+            std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+            if (a_dlcDragonborn && edidLow == "dlc2solstheimworld") {
+                trySet("loc_solstheim", nm);
+            } else if (edidLow == "skuldafnworld") {
+                trySet("loc_skuldafn", nm);
+            }
+        }
+
+        // 4) BGSLocation 단일 패스 스캔 (지역/도시 19 + 바닐라/DLC 주택 9 + CC 주택 8)
+        static const std::unordered_map<std::string, const char*> kLocEdidMap = {
+            { "hallofthevigilantlocation",      "loc_hall_of_vigilant" },
+            { "dlc1hallofthevigilantlocation",  "loc_hall_of_vigilant" },
+            { "helgenlocation",                 "loc_helgen" },
+            { "whiterundragonsreachlocation",   "loc_dragonsreach" },
+            { "bloatedmansgrottolocation",      "loc_bloated_grotto" },
+            { "loreiusfarmlocation",            "loc_loreius_farm" },
+            { "ivarsteadlocation",              "loc_ivarstead" },
+            { "thalmorembassylocation",         "loc_thalmor_embassy" },
+            { "skuldafnlocation",               "loc_skuldafn" },
+            { "highhrothgarlocation",           "loc_high_hrothgar" },
+            { "whiterunlocation",               "loc_whiterun" },
+            { "solitudelocation",               "loc_solitude" },
+            { "windhelmlocation",               "loc_windhelm" },
+            { "riftenlocation",                 "loc_riften" },
+            { "markarthlocation",               "loc_markarth" },
+            { "falkreathlocation",              "loc_falkreath" },
+            { "morthallocation",                "loc_morthal" },
+            { "dawnstarlocation",               "loc_dawnstar" },
+            { "winterholdlocation",             "loc_winterhold" },
+            { "dlc2solstheimlocation",          "loc_solstheim" },
+            { "whiterunbreezehomelocation",     "house_whiterun" },
+            { "riftenhoneysidelocation",        "house_riften" },
+            { "markarthvlindrelhalllocation",   "house_markarth" },
+            { "windhelmhjerimlocation",         "house_windhelm" },
+            { "solitudeproudspiremanorlocation","house_solitude" },
+            { "byohhouse1location",             "house_falkreath" },
+            { "byohhouse2location",             "house_morthal" },
+            { "byohhouse3location",             "house_dawnstar" },
+            { "dlc2rrseverinmanorlocation",     "house_solstheim" }
+        };
+
+        std::unordered_map<std::string, std::string> ccFallbackLocName;
+
+        for (auto* loc : a_dh->GetFormArray<RE::BGSLocation>()) {
+            if (!loc) {
+                continue;
+            }
+            const char* nm = loc->GetName();
+            if (!nm || nm[0] == '\0') {
+                continue;
+            }
+            std::string srcLow = ToLowerAscii(GetSourceFileName(loc));
+            const char* edidRaw = loc->GetFormEditorID();
+            std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+
+            if (IsOfficialEsmSource(srcLow)) {
+                if (!edidLow.empty()) {
+                    if (auto it = kLocEdidMap.find(edidLow); it != kLocEdidMap.end()) {
+                        const char* key = it->second;
+                        bool allowed = true;
+                        if (srcLow == "hearthfires.esm" && !a_dlcHearthfire) allowed = false;
+                        if (srcLow == "dragonborn.esm" && !a_dlcDragonborn) allowed = false;
+                        if (allowed) {
+                            trySet(key, nm);
+                            if (std::strcmp(key, "loc_hall_of_vigilant") == 0 && !a_out->hallOfVigilantLoc) {
+                                a_out->hallOfVigilantLoc = loc;
+                            } else if (std::strcmp(key, "loc_bloated_grotto") == 0 && !a_out->bloatedGrottoLoc) {
+                                a_out->bloatedGrottoLoc = loc;
+                            }
+                        }
+                    }
+                } else {
+                    // po3_Tweaks 미설치 환경 대비 핵심 소문 지명 2곳 이름 폴백
+                    std::string nmStr(nm);
+                    std::string nmLow = ToLowerAscii(nmStr);
+                    if (!a_out->hallOfVigilantLoc &&
+                        (srcLow == "skyrim.esm" || srcLow == "dawnguard.esm") &&
+                        (nmLow.find("hall of the vigilant") != std::string::npos ||
+                         nmStr.find("경계병의 회관") != std::string::npos ||
+                         nmStr.find("경계자의 회관") != std::string::npos)) {
+                        a_out->hallOfVigilantLoc = loc;
+                        trySet("loc_hall_of_vigilant", nm);
+                    } else if (!a_out->bloatedGrottoLoc &&
+                               srcLow == "skyrim.esm" &&
+                               (nmLow.find("bloated man") != std::string::npos ||
+                                nmStr.find("부풀어 오른") != std::string::npos ||
+                                nmStr.find("부푼 자") != std::string::npos ||
+                                nmStr.find("부풀은") != std::string::npos)) {
+                        a_out->bloatedGrottoLoc = loc;
+                        trySet("loc_bloated_grotto", nm);
+                    }
+                }
+            } else if (a_ccPluginToKey) {
+                if (auto ccIt = a_ccPluginToKey->find(srcLow); ccIt != a_ccPluginToKey->end()) {
+                    std::string houseKey = "house_" + ccIt->second;
+                    if (loc->HasKeywordString("LocTypePlayerHouse")) {
+                        a_out->entries[houseKey] = nm;
+                    } else if (ccFallbackLocName.find(houseKey) == ccFallbackLocName.end()) {
+                        ccFallbackLocName[houseKey] = nm;
+                    }
+                }
+            }
+        }
+
+        for (const auto& [houseKey, fallbackNm] : ccFallbackLocName) {
+            if (a_out->entries.find(houseKey) == a_out->entries.end()) {
+                a_out->entries[houseKey] = fallbackNm;
+            }
+        }
+    }
+
+    bool SafeCollectLocalizedNamesSEH(
+        RE::TESDataHandler* a_dh,
+        bool a_dlcDawnguard,
+        bool a_dlcHearthfire,
+        bool a_dlcDragonborn,
+        bool a_modLotd,
+        bool a_modVigilant,
+        const std::unordered_map<std::string, std::string>* a_ccPluginToKey,
+        LocalizedNamesResult* a_out)
+    {
+        if (!a_dh || !a_out) {
+            return false;
+        }
+        __try {
+            CollectLocalizedNamesImpl(
+                a_dh, a_dlcDawnguard, a_dlcHearthfire, a_dlcDragonborn,
+                a_modLotd, a_modVigilant, a_ccPluginToKey, a_out);
+            return true;
+        } __except (1) {
+            return false;
+        }
+    }
+
+    // --------------------------------------------------------
+    // ExtraMapMarker 기반 실제 방문(발견) 여부 SEH 판정 (한패·기존 세이브 독립화)
+    // --------------------------------------------------------
+    template <class PlayerT, class Fn>
+    void ForEachPlayerMapMarkerCompileSafe(PlayerT* a_player, Fn&& a_fn)
+    {
+        if constexpr (requires { a_player->currentMapMarkers; }) {
+            for (const auto& handle : a_player->currentMapMarkers) {
+                a_fn(handle);
+            }
+        } else if constexpr (requires { a_player->GetPlayerRuntimeData().currentMapMarkers; }) {
+            for (const auto& handle : a_player->GetPlayerRuntimeData().currentMapMarkers) {
+                a_fn(handle);
+            }
+        }
+    }
+
+    template <class MarkerDataT>
+    bool IsMapMarkerDiscoveredCompileSafe(MarkerDataT* a_data)
+    {
+        if (!a_data) {
+            return false;
+        }
+        if constexpr (requires { a_data->flags.any(RE::MapMarkerData::Flag::kCanTravelTo); }) {
+            return a_data->flags.any(RE::MapMarkerData::Flag::kCanTravelTo);
+        } else {
+            return (a_data->flags.underlying() & 0x02) != 0;
+        }
+    }
+
+    __declspec(noinline) void CheckMapMarkerVisitsImpl(
+        RE::PlayerCharacter* a_player,
+        const LocalizedNamesResult* a_locRes,
+        MapMarkerVisitResult* a_out)
+    {
+        if (!a_player || !a_locRes || !a_out) {
+            return;
+        }
+
+        std::string hallLocNameLow;
+        std::string bloatedLocNameLow;
+        if (auto it = a_locRes->entries.find("loc_hall_of_vigilant"); it != a_locRes->entries.end()) {
+            hallLocNameLow = ToLowerAscii(it->second);
+        }
+        if (auto it = a_locRes->entries.find("loc_bloated_grotto"); it != a_locRes->entries.end()) {
+            bloatedLocNameLow = ToLowerAscii(it->second);
+        }
+
+        ForEachPlayerMapMarkerCompileSafe(a_player, [&](const RE::ObjectRefHandle& a_handle) {
+            if (a_out->hallVisited && a_out->bloatedVisited) {
+                return;
+            }
+            auto refPtr = a_handle.get();
+            if (!refPtr) {
+                return;
+            }
+            auto* extraMarker = refPtr->extraList.GetByType<RE::ExtraMapMarker>();
+            if (!extraMarker || !extraMarker->mapData) {
+                return;
+            }
+            if (!IsMapMarkerDiscoveredCompileSafe(extraMarker->mapData)) {
+                return;
+            }
+
+            RE::BGSLocation* curLoc = refPtr->GetCurrentLocation();
+            const char* rawMarkerName = extraMarker->mapData->locationName.GetFullName();
+            std::string markerLow = (rawMarkerName && rawMarkerName[0] != '\0') ? ToLowerAscii(rawMarkerName) : "";
+
+            if (!a_out->hallVisited) {
+                bool byLocPtr = (a_locRes->hallOfVigilantLoc && curLoc == a_locRes->hallOfVigilantLoc);
+                bool byLocName = (!hallLocNameLow.empty() && !markerLow.empty() && markerLow.find(hallLocNameLow) != std::string::npos);
+                bool byFallback = (!markerLow.empty() && ContainsAny(markerLow, { "경계병의 회관", "경계자의 회관", "hall of the vigilant" }));
+                if (byLocPtr || byLocName || byFallback) {
+                    a_out->hallVisited = true;
+                }
+            }
+
+            if (!a_out->bloatedVisited) {
+                bool byLocPtr = (a_locRes->bloatedGrottoLoc && curLoc == a_locRes->bloatedGrottoLoc);
+                bool byLocName = (!bloatedLocNameLow.empty() && !markerLow.empty() && markerLow.find(bloatedLocNameLow) != std::string::npos);
+                bool byFallback = (!markerLow.empty() && ContainsAny(markerLow, { "부풀어 오른 자의 동굴", "부푼 자의 동굴", "부풀은", "bloated man" }));
+                if (byLocPtr || byLocName || byFallback) {
+                    a_out->bloatedVisited = true;
+                }
+            }
+        });
+    }
+
+    bool SafeCheckMapMarkerVisitsSEH(
+        RE::PlayerCharacter* a_player,
+        const LocalizedNamesResult* a_locRes,
+        MapMarkerVisitResult* a_out)
+    {
+        if (!a_player || !a_locRes || !a_out) {
+            return false;
+        }
+        __try {
+            CheckMapMarkerVisitsImpl(a_player, a_locRes, a_out);
+            return true;
+        } __except (1) {
             return false;
         }
     }
@@ -1629,7 +2134,8 @@ namespace
         SKSE::log::info("Cosave loaded: anyLoaded={}, chronicle={}, stats={}",
             anyLoaded, g_state.chronicle.size(), g_state.trackedStats.size());
     }
-
+// ==================== [END OF PART 2 / 4] ====================
+// ==================== [START OF PART 3 / 4] ====================
     // --------------------------------------------------------
     // Session init & real-time event listeners (스레드 안전 설계)
     // --------------------------------------------------------
@@ -1953,7 +2459,7 @@ namespace
         out << "3. character.title(이명)과 titleDesc(이명 해설): 가장 높은 상위 스킬 2개를 조합해 멋스러운 이명과 2~3문장 해설을 써줘.\n";
         out << "4. factions(세력 관계): 설치되어 감지된 세력만 반영하고(미설치 모드 세력은 넣지 마), 각 세력 NPC가 주인공을 평가하는 회자체로 comment(70자 이내)와 speaker를 작성해.\n";
         out << "5. location.note(여정의 메모) & location.diary(탐험가 여정 일지 3문단 배열): 이번 발견지·동행 동료·장비·완료/수주 모험을 자연스럽게 엮어 3개 문단으로 써줘.\n";
-        out << "6. 원본 데이터의 installedDlc, installedMods, character(combatStats/equipment/blessings 포함), journeyStats, housing, skills, collections, adventures, rumorFlags, achievementProgress, achievementStates, chronicle 수치는 누락 없이 그대로 유지해.\n";
+        out << "6. 원본 데이터의 installedDlc, installedMods, localizedNames, character(combatStats/equipment/blessings 포함), journeyStats, housing, skills, collections, adventures, rumorFlags, achievementProgress, achievementStates, chronicle 수치는 누락 없이 그대로 유지해.\n";
         out << "   (출력 폴더에 {캐릭터명}_ai.json 으로 저장해 두면 인게임 책자(F8)에도 AI 감성 문구가 자동 연동됩니다!)\n\n";
         out << "====================================================================\n\n";
     }
@@ -2023,6 +2529,20 @@ namespace
             if (loaded) {
                 ccPluginToKey[ToLowerAscii(cc.plugin)] = cc.key;
             }
+        }
+
+        // 1-2. SEH-protected In-game localizedNames extraction (57 keys)
+        LocalizedNamesResult localizedRes{};
+        if (!SafeCollectLocalizedNamesSEH(
+                dataHandler,
+                dlcDawnguard,
+                dlcHearthfire,
+                dlcDragonborn,
+                modLotd,
+                modVigilant,
+                &ccPluginToKey,
+                &localizedRes)) {
+            SKSE::log::warn("SafeCollectLocalizedNamesSEH caught an exception; continuing with HTML fallback.");
         }
 
         // 2. Single-pass TESQuest scan (EditorID 맵 + 버킷 분류 + CC 주택 + 소문 플래그 일괄 수집)
@@ -2640,16 +3160,33 @@ namespace
             setCollect("db_hidden_knowledge", blackBooks, 5);
         }
 
-        // 13. Rumor Flags ('들리는 소문' 탭 전용 — Start Game Enabled 오탐 차단, v2.2.2)
-        auto hasDiscoveredLocAny = [&](const std::vector<const char*>& kws) -> bool {
+        // 13. Rumor Flags ('들리는 소문' 탭 전용 — 한패 독립 방문 판정 + ExtraMapMarker SEH 검증)
+        auto hasDiscoveredLocAnyStr = [&](const std::vector<std::string>& kws) -> bool {
             for (const auto& loc : recordedLocsCopy) {
                 std::string low = ToLowerAscii(loc);
-                if (ContainsAny(low, kws)) {
-                    return true;
+                for (const auto& kw : kws) {
+                    if (!kw.empty() && low.find(kw) != std::string::npos) {
+                        return true;
+                    }
                 }
             }
             return false;
         };
+
+        std::vector<std::string> hallVisitKws = { "경계병의 회관", "경계자의 회관", "hall of the vigilant" };
+        if (auto it = localizedRes.entries.find("loc_hall_of_vigilant"); it != localizedRes.entries.end() && !it->second.empty()) {
+            hallVisitKws.push_back(ToLowerAscii(it->second));
+        }
+        std::vector<std::string> bloatedVisitKws = { "부풀어 오른 자의 동굴", "부푼 자의 동굴", "부풀은", "bloated man" };
+        if (auto it = localizedRes.entries.find("loc_bloated_grotto"); it != localizedRes.entries.end() && !it->second.empty()) {
+            bloatedVisitKws.push_back(ToLowerAscii(it->second));
+        }
+
+        MapMarkerVisitResult markerVisits{};
+        if (!SafeCheckMapMarkerVisitsSEH(player, &localizedRes, &markerVisits)) {
+            SKSE::log::warn("SafeCheckMapMarkerVisitsSEH caught an exception; continuing with keyword check.");
+        }
+        RE::BGSLocation* playerCurLocObj = player->GetCurrentLocation();
 
         bool rfMq101Done = isQuestDone("mq101");
         bool rfMq103Done = isQuestDone("mq103");
@@ -2660,7 +3197,9 @@ namespace
         bool rfMq305Done = isQuestDone("mq305");
         bool rfDawnguardStarted = dlcDawnguard &&
             (isQuestStageAtLeast("dlc1vq01", 10) || isQuestStageAtLeast("dlc1vq01miscobjective", 10));
-        bool rfHallVisited = hasDiscoveredLocAny({ "경계병의 회관", "경계자의 회관", "hall of the vigilant" });
+        bool rfHallVisited = markerVisits.hallVisited ||
+            (localizedRes.hallOfVigilantLoc && playerCurLocObj == localizedRes.hallOfVigilantLoc) ||
+            hasDiscoveredLocAnyStr(hallVisitKws);
         bool rfDbJoined = isQuestDone("db02") || isQuestStageAtLeast("db03", 5);
         bool rfDbWeddingDone = isQuestDone("db07");
         bool rfDbNilsineDead = false;
@@ -2668,7 +3207,9 @@ namespace
         bool rfCwFinaleDone = isQuestDone("cwfinale");
         bool rfTruceDone = isQuestDone("mq302");
         bool rfDa05Started = isQuestStageAtLeast("da05", 50);
-        bool rfBloatedVisited = hasDiscoveredLocAny({ "부풀어 오른 자의 동굴", "부푼 자의 동굴", "bloated man" });
+        bool rfBloatedVisited = markerVisits.bloatedVisited ||
+            (localizedRes.bloatedGrottoLoc && playerCurLocObj == localizedRes.bloatedGrottoLoc) ||
+            hasDiscoveredLocAnyStr(bloatedVisitKws);
         bool rfCiceroDone = ciceroNameDone || isQuestDone("db00") || isQuestDone("freeformloreiusfarm");
         bool rfNarfiDone = narfiNameDone || isQuestDone("freeformivarstead03");
         bool rfSpicedWineDone = spicedWineNameDone || isQuestDone("solitudefreeform04");
@@ -2685,7 +3226,8 @@ namespace
             AdventureCategory::Side,
             AdventureCategory::Misc
         };
-
+// ==================== [END OF PART 3 / 4] ====================
+// ==================== [START OF PART 4 / 4] ====================
         // --------------------------------------------------------
         // Build TXT output (only when exporting to file)
         // --------------------------------------------------------
@@ -2694,7 +3236,7 @@ namespace
             WriteJournalPromptHeader(txt, isFemale);
 
             txt << "====================================================================\n";
-            txt << "[스카이림 모험 원본 데이터 v2.2.2]\n";
+            txt << "[스카이림 모험 원본 데이터 v2.2.3]\n";
             txt << "기록 시각: " << GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S") << " (" << triggerReason << ")\n";
             txt << "====================================================================\n\n";
 
@@ -2817,7 +3359,7 @@ namespace
 
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.2.2\",\n";
+        js << "  \"version\": \"2.2.3\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -2841,6 +3383,17 @@ namespace
             js << "    \"" << cc.key << "\": " << boolJson(ccModInstalled[cc.key]);
             if (i + 1 < kCCHouses.size()) js << ",";
             js << "\n";
+        }
+        js << "  },\n";
+
+        js << "  \"localizedNames\": {\n";
+        {
+            size_t locIdx = 0;
+            for (const auto& [k, v] : localizedRes.entries) {
+                js << "    \"" << EscapeJson(k) << "\": \"" << EscapeJson(v) << "\"";
+                if (++locIdx < localizedRes.entries.size()) js << ",";
+                js << "\n";
+            }
         }
         js << "  },\n";
 
@@ -3487,7 +4040,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.2.2 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v2.2.3 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
@@ -3503,3 +4056,4 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
     return true;
 }
+// ==================== [END OF PART 4 / 4] ====================
