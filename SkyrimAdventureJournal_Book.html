@@ -765,15 +765,15 @@
   }
 
   .epithet-lore-box {
-    margin-bottom: 7px;
+    margin-bottom: 8px;
     background: rgba(252, 246, 233, 0.84);
     border: 1px solid rgba(168, 134, 88, 0.45);
     border-left: 4px solid var(--accent-crimson);
     border-radius: 6px;
-    padding: 7px 11px;
+    padding: 8px 12px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     flex-shrink: 0;
   }
   .epithet-lore-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -781,11 +781,11 @@
   .epithet-lore-tag { font-family: var(--font-sans); font-size: 10px; font-weight: 700; color: var(--ink-muted); white-space: nowrap; }
   .epithet-lore-body {
     font-family: var(--font-serif);
-    font-size: 12px;
+    font-size: 11.8px;
     color: var(--ink-sub);
-    line-height: 1.5;
+    line-height: 1.54;
     display: -webkit-box;
-    -webkit-line-clamp: 3;
+    -webkit-line-clamp: 4;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
@@ -1755,126 +1755,434 @@ function clampText(str, maxLen) {
   return s.slice(0, Math.max(0, maxLen - 1)).trim() + "…";
 }
 
+/* 한글 받침 자동 판별 조사 유틸 & 인게임 한패 단어(localizedNames) 조회기 */
+function getLastHangulCode(word) {
+  const s = String(word || "").replace(/[\s"'’”)\]}.,!?~·…]+$/g, "");
+  for (let i = s.length - 1; i >= 0; i--) {
+    const code = s.charCodeAt(i);
+    if (code >= 0xAC00 && code <= 0xD7A3) return code;
+  }
+  return -1;
+}
+
+function hasBatchim(word) {
+  const code = getLastHangulCode(word);
+  if (code < 0) return false;
+  return ((code - 0xAC00) % 28) !== 0;
+}
+
+function hasRieulBatchim(word) {
+  const code = getLastHangulCode(word);
+  if (code < 0) return false;
+  return ((code - 0xAC00) % 28) === 8;
+}
+
+function josa(word, pair) {
+  const b = hasBatchim(word);
+  switch (pair) {
+    case "은/는": return b ? "은" : "는";
+    case "이/가": return b ? "이" : "가";
+    case "을/를": return b ? "을" : "를";
+    case "와/과": return b ? "과" : "와";
+    case "으로/로": return (!b || hasRieulBatchim(word)) ? "로" : "으로";
+    case "이랑/랑": return b ? "이랑" : "랑";
+    case "아/야": return b ? "아" : "야";
+    default: return "";
+  }
+}
+
+function withJosa(word, pair) {
+  const s = String(word || "").trim();
+  return s ? `${s}${josa(s, pair)}` : "";
+}
+
+function locName(data, key, fallback) {
+  const v = data?.localizedNames?.[key];
+  return (typeof v === "string" && v.trim()) ? v.trim() : fallback;
+}
+
+/* 대표 빌드 전용 서정 이명 (3~4줄 분량 해설 + 성별 어조 마무리) */
 const TOP_SKILL_EPITHETS = {
   "은신+화술": {
     title: "속삭임으로 유적의 비밀을 여는 자",
-    desc: "고대 석실에 잠들어 있는 드로거의 한과 유적이 간직한 비밀을 고요히 풀어내는 모험가. 발소리 없는 은밀함과 부드러운 언변으로 닫힌 문 너머의 진실을 기록한다."
+    desc: "고대 석실에 잠든 드로거의 한과 유적이 간직한 비밀을 고요히 풀어내는 모험가다. 발소리 없는 은밀함으로 어둠을 지나고, 부드러운 언변으로 굳게 닫힌 사람의 마음마저 열어젖힌다.",
+    endF: "여관 모닥불가에선 웃음꽃을 피우다가도 어느새 밤안개 속으로 쏙 사라지곤 한다며 다들 감탄한다.",
+    endM: "스카이림의 술집과 성채 어디를 가든, 칼보다 조용한 한마디로 판을 바꾸는 인물로 회자된다."
   },
   "궁술+은신": {
     title: "안개 숲을 꿰뚫는 침묵의 시위",
-    desc: "눈보라와 안개가 드리운 스카이림의 골짜기에서 단 한 발의 화살로 위기를 잠재우는 모험가. 어둠 속에서도 유물의 흔적과 위험을 동시에 간파한다."
+    desc: "눈보라와 안개가 드리운 스카이림의 골짜기에서 단 한 발의 화살로 위기를 잠재우는 사수다. 바람결이 흔들리기도 전에 어둠 너머의 표적과 숨겨진 유물의 흔적을 동시에 간파한다.",
+    endF: "눈 깜짝할 사이에 상황을 정리하고 태연히 화살통을 토닥이는 모습이 영락없는 숲의 요정 같다.",
+    endM: "시위가 울린 자리엔 언제나 고요만 남기에, 산적들 사이에서 가장 마주치기 싫은 그림자로 꼽힌다."
   },
   "한손 무기+방어": {
     title: "고대 석실을 지키는 단단한 방패",
-    desc: "무너져 내리는 유적의 함정과 수호자들 앞에서도 한 걸음도 물러서지 않는 모험가. 날 선 검과 묵직한 방패로 역사의 조각을 끝까지 지켜낸다."
+    desc: "무너져 내리는 유적의 함정과 잠든 수호자들 앞에서도 한 걸음도 물러서지 않는 수호자다. 날 선 검으로 활로를 열고 묵직한 방패로 동료를 감싸며 역사의 조각을 끝까지 지켜낸다.",
+    endF: "위험한 순간마다 씩씩하게 방패를 들어 올리는 듬직한 등짝 덕분에 동행들이 늘 안심하곤 한다.",
+    endM: "폭풍 같은 공세 속에서도 버팀목처럼 흔들리지 않아, 전선에선 가장 먼저 믿고 등을 맡기는 이름이다."
   },
   "한손 무기+경갑": {
     title: "설원을 가르는 경쾌한 칼바람",
-    desc: "무거운 갑주 대신 바람 같은 몸놀림을 택한 모험가. 아슬아슬한 석실의 함정 사이를 춤추듯 빠져나가며 칼끝으로 길을 연다."
+    desc: "무거운 강철 갑주 대신 바람 같은 몸놀림을 택해 전장을 누비는 민첩한 검객이다. 아슬아슬한 석실의 함정과 칼날 사이를 춤추듯 빠져나가며 단숨에 반격의 틈을 베어 낸다.",
+    endF: "눈발 사이를 가볍게 누비며 칼끝을 반짝이는 모습이 어찌나 날렵한지, 보는 이마다 넋을 잃는다.",
+    endM: "발걸음은 가볍지만 칼끝의 결단은 서늘해, 험준한 협곡과 유적에서 가장 까다로운 상대로 통한다."
   },
   "한손 무기+중갑": {
     title: "강철의 의지로 유적을 걷는 기사",
-    desc: "고대 무덤의 저주와 맹렬한 공격을 단단한 강철 갑주로 받아내며 전진하는 불굴의 모험가. 묵직한 발걸음 뒤에 늘 새로운 발견이 따라온다."
+    desc: "고대 무덤의 저주와 맹렬한 공격을 단단한 강철 갑주로 정면 돌파하는 불굴의 기사다. 갑옷이 부딪히는 묵직한 울림이 복도에 퍼질 때면, 어둠 속 위협마저 스스로 길을 내어준다.",
+    endF: "번쩍이는 강철 갑주를 두르고도 발걸음엔 늘 설렘이 가득해, 길목의 아이들에게까지 인기가 많다.",
+    endM: "어떤 시련 앞에서도 물러서지 않는 강직한 걸음 뒤에 늘 값진 발견과 승리가 따라온다."
   },
   "양손 무기+중갑": {
     title: "봉인된 석문을 부수는 대지의 진동",
-    desc: "어떠한 장벽도 거대한 검과 강철의 힘으로 돌파해 내는 호쾌한 모험가. 험준한 설산과 고대 요새의 수호자들조차 그 기세 앞에 길을 내어준다."
+    desc: "어떠한 장벽도 거대한 검과 강철의 기세로 밀어붙여 돌파해 내는 호쾌한 전사다. 험준한 설산의 거인과 고대 요새의 수호자들조차 그 묵직한 일격 앞에선 맥없이 무릎을 꿇는다.",
+    endF: "자신보다 커다란 대검을 가뿐히 휘두르며 환하게 웃는 모습에 여관 손님들이 매번 입을 다물지 못한다.",
+    endM: "대지를 울리는 일격 한 번으로 전장의 흐름을 단숨에 뒤집는, 그야말로 살아 있는 공성추 같은 존재다."
   },
   "양손 무기+제련": {
-    title: "전설의 대검을 벼리는 불꽃의 모험가",
-    desc: "모루 위에서 직접 벼려낸 날 선 대검을 들고 잊힌 시대의 유적을 누비는 장인 전사. 손끝의 열정으로 역사와 무구를 함께 빛낸다."
+    title: "전설의 대검을 벼리는 불꽃의 장인",
+    desc: "모루 위에서 직접 담금질한 날 선 대검을 들고 잊힌 시대의 유적을 누비는 장인 전사다. 강철의 결을 읽어내는 손끝의 열정과 거침없는 일격이 만나 무구마다 새로운 전설을 새긴다.",
+    endF: "대장간 불꽃처럼 반짝이는 눈빛으로 새 무기를 자랑할 때면, 깐깐한 대장장이들도 고개를 끄덕인다.",
+    endM: "스스로 벼려낸 검의 무게를 온몸으로 증명하는 자로, 스카이림 대장장이들 사이에서도 경외를 받는다."
+  },
+  "양손 무기+경갑": {
+    title: "눈보라를 베어 넘기는 야성의 대검객",
+    desc: "거추장스러운 중갑을 벗어 던지고 거대한 무기의 파괴력과 바람 같은 기동력을 결합한 모험가다. 적의 허점을 파고드는 과감한 도약과 일격이 설원의 폭풍처럼 전장을 휩쓴다.",
+    endF: "가벼운 차림으로 묵직한 칼날을 번쩍 휘두르는 반전 매력 덕분에 가는 마을마다 화제가 끊이지 않는다.",
+    endM: "방어보다 돌파를 택한 대담한 검술로, 수적 열세 속에서도 언제나 가장 먼저 활로를 뚫어낸다."
   },
   "궁술+경갑": {
     title: "설산 능선을 달리는 매의 눈동자",
-    desc: "스카이림의 거친 바람을 친구 삼아 누구보다 먼저 지평선 너머의 길을 찾아내는 정찰가. 멀리서도 숨겨진 유적과 표적을 놓치지 않는다."
+    desc: "스카이림의 거친 산바람을 친구 삼아 누구보다 먼저 지평선 너머의 길을 찾아내는 정찰가다. 가벼운 걸음으로 능선을 타며 먼발치의 숨겨진 유적과 위험한 표적을 동시에 포착한다.",
+    endF: "높은 바위 위에서 두리번거리며 새 발견지를 찾아낼 때마다 아이처럼 반짝이는 눈빛이 인상적이다.",
+    endM: "험준한 산악 지형에서도 흔들림 없는 시선과 침착한 호흡으로 원정의 선봉을 책임진다."
   },
   "파괴 마법+회복 마법": {
     title: "불꽃과 치유를 품은 유적의 탐사가",
-    desc: "한 손에는 어둠을 가르는 원소의 불꽃을, 다른 손에는 상처를 어루만지는 빛을 품은 모험가. 전장과 고대 유적을 자유로이 넘나든다."
+    desc: "한 손에는 어둠을 가르는 원소의 불꽃을, 다른 손에는 상처를 어루만지는 온화한 빛을 품은 마도사다. 파괴와 수호의 경계를 자유로이 넘나들며 어떤 깊은 심연에서도 끝까지 살아남는다.",
+    endF: "시원하게 마법을 터뜨린 뒤 다친 동료의 상처까지 살뜰히 챙겨 주는 다정함이 매력으로 꼽힌다.",
+    endM: "맹렬한 원소술로 위협을 제압하고 차분한 치유로 전열을 가다듬는, 균형 잡힌 전장의 지휘자다."
   },
   "파괴 마법+마법 부여": {
     title: "룬의 불꽃을 새기는 고대 비술사",
-    desc: "유물 속에 잠든 마력의 흐름을 읽어내고 영혼석의 빛으로 새로운 힘을 불어넣는 모험가. 손끝에서 피어나는 원소의 불꽃이 어두운 석실을 환히 밝힌다."
-  },
-  "소환 마법+변화 마법": {
-    title: "경계 너머의 문양을 해독하는 학자",
-    desc: "현실과 오블리비언의 틈새에 새겨진 고대 법칙을 읽어내는 모험가. 보이지 않는 힘을 부려 누구도 닿지 못한 심연으로 발을 들인다."
-  },
-  "환영 마법+은신": {
-    title: "달빛 아래 스며드는 신기루의 여행자",
-    desc: "빛과 그림자의 경계를 자유로이 넘나들며 누구의 눈에도 띄지 않고 고대 비밀을 엿보는 모험가. 지나간 자리엔 오직 묘한 수수께끼만 남는다."
-  },
-  "회복 마법+변화 마법": {
-    title: "고대 성소의 빛을 품은 수호 모험가",
-    desc: "따스한 치유의 빛과 견고한 마법 방벽으로 동료와 자신을 지켜내는 든든한 모험가. 어둠이 짙은 유적 속에서도 희망의 등불처럼 길을 밝힌다."
-  },
-  "제련+마법 부여": {
-    title: "잊힌 유물을 되살리는 장인의 손길",
-    desc: "녹슬고 잠든 고대의 무구에 다시금 숨결과 마력을 불어넣는 모험가. 손끝을 거친 장비마다 지난 시대의 전설이 새롭게 깨어난다."
-  },
-  "제련+연금술": {
-    title: "대장간과 약초 가방의 만능 모험가",
-    desc: "들판에서 꺾은 약초와 유적에서 캐낸 광석으로 어떤 위기든 돌파할 비책을 만들어내는 재주꾼. 배낭 속엔 늘 흥미로운 도구들이 가득하다."
-  },
-  "은신+자물쇠 따기": {
-    title: "봉인된 고대 금고의 열쇠지기",
-    desc: "수백 년 동안 누구에게도 열리지 않았던 석문과 보물 상자의 자물쇠를 손끝의 감각만으로 풀어내는 모험가. 잠긴 문 너머의 이야기를 세상으로 꺼내온다."
-  },
-  "자물쇠 따기+화술": {
-    title: "닫힌 문과 사람의 마음을 여는 여행자",
-    desc: "굳게 잠긴 고대 궤짝도, 경계심 많은 마을 사람의 입술도 재치 있는 말솜씨와 손재주로 열어젖히는 모험가. 가는 곳마다 숨겨진 전설이 먼저 인사를 건넨다."
-  },
-  "연금술+화술": {
-    title: "약초 향기 따라 전설을 모으는 여행자",
-    desc: "스카이림 들판의 희귀한 약초와 사람들의 옛이야기를 함께 채집하는 방랑자. 작은 소문 하나에서도 거대한 유적의 실마리를 찾아낸다."
-  },
-  "연금술+마법 부여": {
-    title: "비약과 룬으로 역사를 엮는 연금 모험가",
-    desc: "신비로운 약초의 정수와 영혼석의 광채를 조화시켜 고대 유물의 진가를 끌어내는 탐구자. 여관과 유적을 오가며 새로운 지식을 기록한다."
-  },
-  "소매치기+은신": {
-    title: "바람처럼 스쳐 가는 그림자 수집가",
-    desc: "주인조차 눈치채지 못할 가벼운 발걸음으로 역사의 귀중한 단서를 손에 넣는 모험가. 스카이림의 밤을 누구보다 자유롭게 누빈다."
-  },
-  "한손 무기+화술": {
-    title: "검과 미소로 길을 여는 낭만 모험가",
-    desc: "대화로 풀 수 있는 일엔 재치 있는 언변을, 위기의 순간엔 날렵한 검술을 꺼내 드는 호방한 모험가. 여관에서도 유적에서도 늘 이야기의 중심에 선다."
-  },
-  "한손 무기+은신": {
-    title: "석실의 어둠을 누비는 날렵한 단검",
-    desc: "소리 없이 다가가 단숨에 위험을 정리하고 유유히 유물을 살피는 민첩한 모험가. 고대 함정과 잠든 수호자들 사이에서 가장 빛나는 재능을 발휘한다."
+    desc: "유물 속에 잠든 마력의 흐름을 읽어내고 영혼석의 빛으로 새로운 권능을 불어넣는 비술사다. 손끝에서 피어나는 원소의 불꽃과 정교한 마법 부여가 어두운 고대 석실을 환히 밝힌다.",
+    endF: "반짝이는 영혼석만 보면 눈이 휘둥그레져서, 모험 중에도 틈만 나면 신기한 룬 문양을 연구한다.",
+    endM: "고대 마법사들이 남긴 비전의 맥을 짚어내어, 단순한 무구마저 시대의 유물로 승화시키는 학자다."
   },
   "파괴 마법+소환 마법": {
     title: "원소와 영혼을 부리는 유적의 현자",
-    desc: "타오르는 원소의 힘과 이계의 동반자를 이끌고 미지의 심연을 탐사하는 대담한 모험가. 고대 마법사들이 남긴 비술의 흔적을 온몸으로 증명한다."
+    desc: "타오르는 원소의 격류와 경계 너머의 동반자를 동시에 이끌고 미지의 심연을 탐사하는 대담한 현자다. 홀로 서 있어도 결코 홀로가 아니기에, 고대의 수호자들 앞에서도 기세가 꺾이지 않는다.",
+    endF: "이계의 정령을 친구처럼 불러내어 앞장세우고 유유히 보물을 살피는 모습이 제법 당차고 기발하다.",
+    endM: "오블리비언의 경계와 원소의 법칙을 함께 다루며, 그 누구도 쉽게 닿지 못한 유적의 심장부를 연다."
+  },
+  "소환 마법+변화 마법": {
+    title: "경계 너머의 문양을 해독하는 학자",
+    desc: "현실의 법칙을 뒤틀고 이계의 존재를 불러내는 고대 비술을 자유자재로 엮어내는 탐구자다. 단단한 마법 갑옷으로 몸을 감싼 채 보이지 않는 차원의 문 너머로 담대히 발을 들인다.",
+    endF: "복잡한 고대 술식을 장난감 다루듯 뚝딱 풀어내며 신기한 차원의 비밀을 일기장에 빼곡히 적는다.",
+    endM: "세상의 이치와 차원의 틈새를 냉철하게 통찰하는 학자로, 마법대학에서도 보기 드문 재목으로 평가받는다."
+  },
+  "환영 마법+은신": {
+    title: "달빛 아래 스며드는 신기루의 여행자",
+    desc: "빛과 그림자, 현실과 환상의 경계를 자유로이 넘나들며 누구의 눈에도 띄지 않고 비밀을 엿보는 여행자다. 싸우지 않고도 적들의 마음을 뒤흔들고, 지나간 자리엔 묘한 수수께끼만 남긴다.",
+    endF: "살며시 미소 한 번 짓고 투명한 장막 뒤로 숨어버리는 장난스러운 솜씨에 경비병들도 혀를 내두른다.",
+    endM: "칼을 뽑지 않고도 전장의 주도권을 쥐는 기묘한 술수로, 어둠 속 전설의 한 페이지를 장식한다."
+  },
+  "회복 마법+변화 마법": {
+    title: "고대 성소의 빛을 품은 수호 모험가",
+    desc: "따스한 치유의 빛과 견고한 마법 방벽으로 동료와 자신을 지켜내는 든든한 수호자다. 맹독과 저주가 도사리는 고대 무덤 속에서도 꺼지지 않는 등불처럼 일행의 길을 환히 비춘다.",
+    endF: "언제나 밝은 빛과 따뜻한 말 한마디로 동행의 사기를 북돋아 주어, 함께 걷고 싶은 모험가 1순위로 꼽힌다.",
+    endM: "어떠한 어둠과 재앙 속에서도 무너지지 않는 철벽의 가호로, 끝내 일행을 무사히 이끌고 돌아온다."
+  },
+  "제련+마법 부여": {
+    title: "잊힌 유물을 되살리는 장인의 손길",
+    desc: "녹슬고 잠든 고대의 무구에 망치질로 숨결을 불어넣고 영혼석의 광채로 전설을 깨우는 대장인이다. 손끝을 거친 장비마다 지난 시대의 영광과 새로운 마력이 어우러져 눈부시게 빛난다.",
+    endF: "모루와 부여대 사이를 바쁘게 오가며 반짝이는 걸작을 완성할 때마다 뿌듯한 웃음이 떠나지 않는다.",
+    endM: "스카이림 최고의 장비를 원한다면 이 모험가의 작업대를 찾아가라는 말이 상단 사이에 공공연히 돈다."
+  },
+  "제련+연금술": {
+    title: "대장간과 약초 가방의 만능 모험가",
+    desc: "들판에서 꺾은 약초와 유적에서 캐낸 광석으로 어떤 위기든 돌파할 비책을 만들어내는 재주꾼이다. 날 선 무구와 신비로운 비약이 가득 담긴 배낭은 그 자체로 움직이는 작은 공방과 같다.",
+    endF: "배낭에서 뚝딱 꺼내는 신기한 물약과 반짝이는 장비 덕분에 동료들 사이에선 만능 해결사로 통한다.",
+    endM: "철저한 준비와 빈틈없는 손재주로, 어떤 험지에서도 스스로 활로를 만들어내는 자립형 베테랑이다."
+  },
+  "제련+은신": {
+    title: "어둠 속에서 날을 벼리는 침묵의 장인",
+    desc: "모루의 뜨거운 불꽃으로 완벽한 무구를 빚어낸 뒤, 그림자처럼 고요한 발걸음으로 어둠을 누비는 모험가다. 장인의 치밀함과 암영의 신중함이 만나 한 치의 오차도 없는 일격을 완성한다.",
+    endF: "대장간에선 야무지게 망치를 두드리다가도 유적에만 들어서면 고양이처럼 사뿐사뿐 숨어드는 반전이 매력적이다.",
+    endM: "요란한 함성 대신 정교하게 벼려낸 칼날과 침묵으로 결과를 증명하는, 냉철하고 빈틈없는 탐험가다."
+  },
+  "은신+자물쇠 따기": {
+    title: "봉인된 고대 금고의 열쇠지기",
+    desc: "수백 년 동안 누구에게도 열리지 않았던 석문과 보물 상자의 자물쇠를 손끝의 감각만으로 풀어내는 모험가다. 발소리조차 남기지 않고 잠긴 문 너머의 잊힌 이야기를 세상으로 꺼내온다.",
+    endF: "딸깍 하고 자물쇠가 열리는 소리가 세상에서 제일 반갑다며, 닫힌 문만 보면 눈을 반짝인다.",
+    endM: "어떠한 봉인도 그 앞에서는 오래 버티지 못하기에, 도둑 길드와 유적 학자 모두가 탐내는 손재주를 지녔다."
+  },
+  "자물쇠 따기+화술": {
+    title: "닫힌 문과 사람의 마음을 여는 여행자",
+    desc: "굳게 잠긴 고대 궤짝도, 경계심 많은 마을 사람의 입술도 재치 있는 말솜씨와 섬세한 손재주로 열어젖히는 여행자다. 가는 곳마다 숨겨진 전설과 흥미로운 의뢰가 먼저 인사를 건넨다.",
+    endF: "살가운 농담 한마디로 경계심을 사르르 녹이고, 잠긴 보물함까지 가뿐히 열어내는 타고난 분위기 메이커다.",
+    endM: "세상의 모든 문에는 열쇠가 있다는 신념 아래, 대화와 기교로 막힌 길을 유연하게 풀어낸다."
+  },
+  "연금술+화술": {
+    title: "약초 향기 따라 전설을 모으는 여행자",
+    desc: "스카이림 들판의 희귀한 약초와 여관 사람들의 옛이야기를 함께 채집하는 호기심 많은 방랑자다. 작은 소문 하나와 이름 모를 풀잎 하나에서도 거대한 유적의 실마리를 찾아낸다.",
+    endF: "꽃향기와 약초 냄새를 솔솔 풍기며 마을 사람들과 수다를 떨다 보면 어느새 귀한 단서가 손에 들어온다.",
+    endM: "약초의 효능과 사람의 심리를 두루 꿰뚫어, 험난한 원정 속에서도 늘 여유와 해법을 잃지 않는다."
+  },
+  "연금술+마법 부여": {
+    title: "비약과 룬으로 역사를 엮는 연금 모험가",
+    desc: "신비로운 약초의 정수와 영혼석의 광채를 조화시켜 고대 유물의 진가를 끌어내는 탐구자다. 여관의 작은 책상과 고대 석실을 오가며 자연과 마법의 경계에 숨은 지식을 기록한다.",
+    endF: "반짝이는 물약병과 룬 문양으로 가득한 노트를 소중히 품고 다니며, 새 조합을 찾을 때마다 환하게 웃는다.",
+    endM: "자연의 이치와 비전의 법칙을 정교하게 결합해, 평범한 도구마저 비범한 힘으로 끌어올리는 장인이다."
+  },
+  "소매치기+은신": {
+    title: "바람처럼 스쳐 가는 그림자 수집가",
+    desc: "주인조차 눈치채지 못할 가벼운 발걸음으로 역사의 귀중한 열쇠와 단서를 손에 넣는 모험가다. 스카이림의 밤거리를 누구보다 자유롭게 누비며 아슬아슬한 모험을 즐긴다.",
+    endF: "바람처럼 슥 지나가며 중요한 쪽지만 쏙 빼내는 재치 덕분에, 뒤늦게 알아챈 이들도 헛웃음을 짓곤 한다.",
+    endM: "피 한 방울 흘리지 않고 원하는 단서를 손에 넣는 능숙한 솜씨로, 어둠 속 세계에서 이름을 떨친다."
+  },
+  "한손 무기+화술": {
+    title: "검과 미소로 길을 여는 낭만 모험가",
+    desc: "대화로 풀 수 있는 일엔 재치 있는 언변을, 피할 수 없는 위기엔 날렵한 검술을 꺼내 드는 호방한 모험가다. 여관의 술자리에서도 위험한 고대 유적에서도 늘 이야기의 중심에 선다.",
+    endF: "밝은 미소로 분위기를 휘어잡다가도 칼을 뽑으면 눈빛이 싹 달라지는 매력에 반하는 이들이 많다.",
+    endM: "신사의 예의와 검사의 결단을 함께 지닌 인물로, 스카이림 어디를 가든 반가운 벗과 호적수를 얻는다."
+  },
+  "한손 무기+은신": {
+    title: "석실의 어둠을 누비는 날렵한 단검",
+    desc: "소리 없이 다가가 단숨에 위험을 정리하고 유유히 유물을 살피는 민첩한 모험가다. 고대 함정과 잠든 수호자들 사이에서 한 치의 망설임도 없이 가장 날카로운 재능을 발휘한다.",
+    endF: "어둠 속에서 번쩍이는 단검처럼 재빠르게 길을 열고는, 아무 일 없다는 듯 씩 웃는 모습이 꽤 근사하다.",
+    endM: "불필요한 소모전을 피하고 정확한 급소만을 노리는 노련함으로, 깊은 지하 유적을 홀로 정복한다."
   },
   "화술+마법 부여": {
     title: "전설의 가치를 알아보는 유물 감정가",
-    desc: "낡은 유물 한 점에 담긴 수천 년의 서사를 꿰뚫어 보고 사람들에게 그 매력을 전하는 타고난 안목가. 시장과 박물관 어디서든 반가운 손님으로 통한다."
+    desc: "낡은 유물 한 점에 담긴 수천 년의 서사와 마력의 결을 꿰뚫어 보는 타고난 안목가다. 시장의 까다로운 상인부터 박물관의 학자까지, 그 한마디에 귀를 기울이지 않는 이가 없다.",
+    endF: "평범한 골동품 사이에서 진짜 보물을 단번에 골라내는 솜씨 덕분에 상단마다 반가운 귀빈으로 대접한다.",
+    endM: "유물의 진가와 사람의 진심을 동시에 읽어내는 혜안으로, 스카이림 전역에 깊은 신뢰를 쌓아 간다."
+  },
+  "제련+중갑": {
+    title: "무너지지 않는 강철 요새의 장인",
+    desc: "직접 담금질하고 덧댄 완벽한 강철 갑주로 어떤 재앙 앞에서도 끄떡없이 버텨 내는 모험가다. 망치로 벼린 철갑 위에 새겨진 숱한 흠집 하나하나가 살아 있는 승리의 훈장이다.",
+    endF: "반짝반짝 손질한 갑옷을 자랑하며 당당히 앞장서는 모습에, 동료들은 늘 든든한 웃음을 짓는다.",
+    endM: "스스로 벼려낸 갑주만큼이나 단단한 신념을 지닌 자로, 폭풍 같은 전장에서도 결코 뒤로 물러서지 않는다."
+  },
+  "제련+한손 무기": {
+    title: "검끝에 모루의 혼을 깃들이는 검사",
+    desc: "자신의 손에 꼭 맞게 벼려낸 칼날로 스카이림의 거친 길을 개척하는 정통 검객이다. 강철의 균형을 아는 장인의 눈과 쉼 없이 단련한 검술이 어우러져 한 치의 빈틈도 허락하지 않는다.",
+    endF: "여정이 끝날 때마다 꼼꼼히 칼날을 갈며 다음 모험을 기대하는 성실함이 주변 사람들에게도 좋은 기운을 전한다.",
+    endM: "검을 만드는 손과 검을 휘두르는 손이 하나일 때 비로소 완성되는, 군더더기 없는 실전파 모험가다."
+  },
+  "궁술+제련": {
+    title: "바람을 깎아 활시위를 벼리는 명사수",
+    desc: "직접 손질한 활과 정교하게 벼려낸 화살촉으로 먼 하늘의 위협까지 정확히 꿰뚫는 사수다. 장비에 들이는 정성만큼이나 시위를 떠난 화살의 궤적에도 한 치의 흔들림이 없다.",
+    endF: "깃털 하나, 화살촉 하나까지 알뜰히 챙기는 꼼꼼한 손길 덕분에 백발백중의 명성을 차곡차곡 쌓아 간다.",
+    endM: "단 한 발의 승부를 위해 모루 앞에서부터 전장을 준비하는, 치밀하고 노련한 원거리의 지배자다."
+  },
+  "궁술+연금술": {
+    title: "숲의 비약을 화살촉에 머금은 추적자",
+    desc: "스카이림 들판에서 모은 진귀한 약초의 정수를 화살촉에 담아 먼 거리에서 전세를 기울이는 추적자다. 자연의 이치와 매서운 활솜씨가 만나 거대한 괴수조차 손쉽게 무력화한다.",
+    endF: "약초 주머니를 찰랑거리며 능숙하게 활시위를 당기는 모습이, 숲을 누비는 영리한 사냥꾼 그 자체다.",
+    endM: "정면의 힘겨루기보다 지혜로운 한 발을 택하는 사냥꾼으로, 거친 야생에서 가장 오래 살아남는 법을 안다."
+  },
+  "방어+중갑": {
+    title: "폭풍을 막아서는 불굴의 철벽",
+    desc: "산처럼 묵직한 강철 갑주와 단단한 방패로 용의 숨결마저 정면으로 받아내는 수호 기사다. 거센 공세가 몰아칠수록 오히려 더 단단해지는 기세로 일행의 방패막이가 되어 준다.",
+    endF: "어떤 괴물이 달려들어도 방패 뒤에서 씩씩하게 버텨 내는 모습 덕분에 동행들이 늘 엄지를 치켜세운다.",
+    endM: "성벽보다 단단한 방어로 전선의 중심을 지키는 자로, 그가 버티는 한 전열은 결코 무너지지 않는다."
+  },
+  "파괴 마법+경갑": {
+    title: "불꽃처럼 춤추는 전장의 유성",
+    desc: "가벼운 방어구로 몸을 감싼 채 화려한 원소 마법을 쏟아부으며 전장을 누비는 기동 마도사다. 적의 칼날이 닿기도 전에 자리를 옮겨 번개와 화염으로 어두운 석실을 수놓는다.",
+    endF: "바람처럼 스르륵 피하며 불꽃을 팡팡 터뜨리는 경쾌한 전투 덕분에, 험한 유적도 한 편의 축제처럼 느껴진다.",
+    endM: "발을 묶이지 않는 유연한 기동력과 거침없는 파괴 마법으로, 좁은 유적과 넓은 설원 모두를 지배한다."
   }
 };
 
-function getEpithetInfo(topSkills) {
+/* 나머지 모든 18x18 스킬 조합용 서정 매트릭스 (기계적 템플릿 문구 완전 퇴출) */
+const SKILL_POETIC_MATRIX = {
+  "한손 무기": {
+    mod: "날 선 검기를 품은",
+    noun: "유적의 검객",
+    primary: "어떤 좁은 석실과 거친 전장에서도 날렵한 칼날로 흔들림 없이 활로를 여는 검사다.",
+    secondary: "여기에 실전에서 다져진 매끄러운 한손 검술이 더해져, 예기치 못한 급습 앞에서도 단숨에 주도권을 되찾는다.",
+    rumorF: "위기의 순간마다 번쩍이는 칼끝으로 깔끔하게 길을 터 주는 씩씩한 모습에 여관마다 칭찬이 자자하다.",
+    rumorM: "군더더기 없는 검술과 냉철한 판단력으로 스카이림의 숱한 난관을 정면으로 돌파해 왔다."
+  },
+  "양손 무기": {
+    mod: "거대한 일격을 감춘",
+    noun: "설원의 대검객",
+    primary: "묵직한 양손 무기를 호쾌하게 휘둘러 앞길을 가로막는 모든 장벽을 단숨에 무너뜨리는 전사다.",
+    secondary: "여기에 대지를 울리는 양손 무기의 파괴력까지 겸비해, 한 번 기세를 타면 그 어떤 수호자도 앞을 막아서지 못한다.",
+    rumorF: "커다란 무기를 가뿐히 다루면서도 환한 웃음을 잃지 않는 당찬 기세로 길목마다 시선을 사로잡는다.",
+    rumorM: "단 한 번의 호쾌한 일격으로 전세를 뒤집는 묵직한 존재감이 스카이림 곳곳에 깊게 새겨져 있다."
+  },
+  "궁술": {
+    mod: "매서운 시위를 당기는",
+    noun: "안개의 사수",
+    primary: "먼 지평선 너머의 작은 움직임까지 읽어내어 단 한 발의 화살로 위기를 잠재우는 명사수다.",
+    secondary: "여기에 먼 거리에서 흐름을 끊어내는 정확한 활솜씨가 보태져, 싸움이 시작되기도 전에 이미 승기를 쥔다.",
+    rumorF: "바람결마저 읽어내듯 화살을 척척 꽂아 넣는 날렵한 솜씨 덕분에 원정대마다 앞다투어 동행을 청한다.",
+    rumorM: "거친 눈보라 속에서도 흔들리지 않는 조준과 침착한 호흡으로 원정의 안전한 길을 열어 준다."
+  },
+  "방어": {
+    mod: "단단한 방패를 세운",
+    noun: "성채의 수호자",
+    primary: "몰아치는 공세와 고대 함정의 충격 앞에서도 한 걸음도 물러서지 않고 버텨 내는 굳건한 수호자다.",
+    secondary: "여기에 상대의 기세를 완벽히 받아넘기는 노련한 방어술이 어우러져, 빈틈없는 전술을 완성한다.",
+    rumorF: "아찔한 공격도 척척 막아내고 태연히 반격하는 듬직한 모습에, 함께 걷는 동료들이 늘 고마워한다.",
+    rumorM: "어떤 위기 속에서도 중심을 잃지 않는 철벽 같은 자세로, 동료와 기록 모두를 끝까지 지켜낸다."
+  },
+  "제련": {
+    mod: "모루의 불꽃을 품은",
+    noun: "강철의 장인",
+    primary: "강철의 결을 읽어내고 모루 위에서 스스로 무구를 벼려내며 시대의 장비를 빚어내는 장인 모험가다.",
+    secondary: "여기에 손수 담금질해 끌어올린 단단한 무구의 완성도가 더해져, 평범한 장비조차 전설의 반열에 올려놓는다.",
+    rumorF: "반짝반짝 손질한 장비마다 정성이 듬뿍 담겨 있어, 마을 대장장이들도 매번 감탄하며 구경하곤 한다.",
+    rumorM: "도구의 가치를 아는 자만이 끝까지 살아남는다는 신념으로, 늘 최상의 강철과 함께 길을 나선다."
+  },
+  "중갑": {
+    mod: "강철의 무게를 견디는",
+    noun: "철갑의 순례자",
+    primary: "묵직한 철갑을 두르고도 거친 설산과 어두운 유적을 묵묵히 걸어 나가는 불굴의 탐험가다.",
+    secondary: "여기에 강철 갑주가 주는 흔들림 없는 보호력이 더해져, 어떤 난전 속에서도 여유롭게 다음 수를 읽는다.",
+    rumorF: "단단한 갑옷을 걸치고도 발걸음엔 늘 생기가 넘쳐서, 가는 성채마다 믿음직한 영웅으로 통한다.",
+    rumorM: "거센 칼바람과 화살비마저 튕겨 내는 묵직한 걸음으로, 스카이림의 험지를 차근차근 정복해 간다."
+  },
+  "경갑": {
+    mod: "바람처럼 가벼운",
+    noun: "설원의 유랑자",
+    primary: "무거운 갑주 대신 유연한 몸놀림을 택해 스카이림의 숲길과 협곡을 자유로이 누비는 탐험가다.",
+    secondary: "여기에 거친 지형에서도 발이 묶이지 않는 경쾌한 기동력이 더해져, 위기를 기회로 바꾸는 솜씨가 탁월하다.",
+    rumorF: "눈밭 위를 사뿐사뿐 달리는 가벼운 발걸음 덕분에, 아무리 먼 여정도 소풍처럼 즐기는 듯 보인다.",
+    rumorM: "필요한 순간에 정확히 움직이고 빠져나오는 절제된 기동력으로, 험난한 원정을 능숙하게 이끈다."
+  },
+  "소매치기": {
+    mod: "바람 같은 손끝을 지닌",
+    noun: "밤거리의 수집가",
+    primary: "아무도 눈치채지 못할 재빠르고 섬세한 손놀림으로 결정적인 열쇠와 단서를 손에 넣는 기교가다.",
+    secondary: "여기에 눈 깜짝할 사이에 판세를 뒤집는 대담한 손재주까지 겹쳐, 그 행보를 예측할 수 있는 이가 드물다.",
+    rumorF: "장난기 어린 미소 뒤에 숨은 재빠른 손재주 덕분에, 까다로운 인물들조차 어느새 허를 찔리곤 한다.",
+    rumorM: "정면 충돌을 피하면서도 필요한 단서만 정확히 거두어 가는 노련함으로 어둠 속 평판을 쌓아 왔다."
+  },
+  "자물쇠 따기": {
+    mod: "봉인의 열쇠를 쥔",
+    noun: "고대 금고의 개척자",
+    primary: "수백 년 굳게 잠겨 있던 고대 궤짝과 비밀 석문을 손끝의 감각만으로 열어젖히는 개척자다.",
+    secondary: "여기에 어떠한 잠금장치 앞에서도 당황하지 않는 섬세한 손기술이 더해져, 숨겨진 전설을 남김없이 꺼내온다.",
+    rumorF: "닫힌 문만 보이면 두근거리는 표정으로 락픽을 꺼내 드는 호기심 덕분에, 잊힌 보물이 끊임없이 쏟아진다.",
+    rumorM: "막힌 길 너머에 진실이 있다는 믿음으로, 세월이 봉인한 문들을 하나씩 차분히 열어 간다."
+  },
+  "은신": {
+    mod: "그림자를 두른",
+    noun: "침묵의 길잡이",
+    primary: "발소리조차 남기지 않고 어둠과 안개 사이를 미끄러지듯 지나며 위험 너머의 진실을 엿보는 모험가다.",
+    secondary: "여기에 기척을 지우고 상황을 먼저 살피는 치밀한 은밀함이 더해져, 언제나 유리한 자리에서 여정을 풀어낸다.",
+    rumorF: "어느새 그림자 속으로 쏙 숨어 들었다가 반짝이는 보물을 안고 나타나는 모습이 신출귀몰하다.",
+    rumorM: "요란한 흔적 대신 조용한 결과로 실력을 증명하는 자로, 어두운 유적일수록 진가가 더욱 선명해진다."
+  },
+  "연금술": {
+    mod: "약초의 비책을 품은",
+    noun: "들판의 연금술사",
+    primary: "스카이림 들판의 희귀한 약초와 재료에서 신비로운 비약을 빚어내며 자연의 지혜를 탐구하는 모험가다.",
+    secondary: "여기에 상황에 맞춰 꺼내 쓰는 다채로운 물약과 비방이 더해져, 예기치 못한 시련마저 영리하게 넘긴다.",
+    rumorF: "길가의 작은 꽃 한 송이도 허투루 지나치지 않는 알뜰한 솜씨 덕분에, 배낭 속엔 늘 신기한 병이 가득하다.",
+    rumorM: "자연의 성질을 꿰뚫어 보는 차분한 안목으로, 험난한 원정에 필요한 모든 해법을 스스로 빚어낸다."
+  },
+  "화술": {
+    mod: "은빛 언변을 지닌",
+    noun: "설화의 여행자",
+    primary: "재치 있는 말솜씨와 사람의 마음을 읽는 통찰로 스카이림 곳곳의 이야기와 인연을 엮어 가는 여행자다.",
+    secondary: "여기에 까다로운 상대마저 설득해 내는 부드러운 언변이 보태져, 칼보다 먼저 말로 길을 여는 여유를 보인다.",
+    rumorF: "여관에 들어서기만 하면 금세 웃음꽃이 피어날 만큼 말솜씨가 매력적이라, 귀한 소문이 절로 모여든다.",
+    rumorM: "상단과 영주, 이름 없는 여행자 모두의 신뢰를 끌어내는 품격 있는 언변으로 스카이림에 이름을 알렸다."
+  },
+  "변화 마법": {
+    mod: "세계의 이치를 꿰뚫는",
+    noun: "고대 법칙의 탐구자",
+    primary: "물질과 마력의 법칙을 자유로이 다루며 보이지 않는 방벽과 빛으로 미지의 길을 비추는 탐구자다.",
+    secondary: "여기에 주위의 환경을 읽어내고 방어를 다지는 변화 술식이 더해져, 어떠한 낯선 지형에서도 흔들리지 않는다.",
+    rumorF: "어두운 동굴도 마법 불빛 하나로 환하게 밝히며 즐겁게 앞장서는 모습이 영락없는 길잡이 별 같다.",
+    rumorM: "세상의 질서를 이해하고 변용하는 깊은 통찰로, 힘만으로는 넘을 수 없는 고대의 시련을 풀어낸다."
+  },
+  "소환 마법": {
+    mod: "이계의 부름을 다루는",
+    noun: "경계의 소환사",
+    primary: "현실과 오블리비언의 틈새를 넘어 이계의 동반자와 무구를 불러내어 심연을 탐사하는 비술사다.",
+    secondary: "여기에 위기의 순간마다 곁을 지켜 주는 소환의 권능이 더해져, 홀로 떠난 원정에서도 결코 고립되지 않는다.",
+    rumorF: "신비로운 정령들을 든든한 친구처럼 부르며 까다로운 유적을 척척 돌파하는 당찬 솜씨가 인상적이다.",
+    rumorM: "금지된 경계의 힘을 냉철하게 통제하며, 평범한 모험가가 닿지 못할 깊은 유적의 비밀에 다가선다."
+  },
+  "파괴 마법": {
+    mod: "원소의 불꽃을 머금은",
+    noun: "폭풍의 마도사",
+    primary: "화염과 서리, 전격의 원소를 자유자재로 엮어 어둠을 가르고 전장을 제압하는 강렬한 마도사다.",
+    secondary: "여기에 단숨에 위협을 쓸어 버리는 파괴적인 원소술이 얹어져, 막힌 전선마저 순식간에 열어젖힌다.",
+    rumorF: "손끝에서 화려하게 피어나는 원소의 빛이 눈부셔서, 밤하늘의 오로라 못지않은 장관을 남기곤 한다.",
+    rumorM: "스카이림의 거친 자연마저 손안에 담은 듯한 위용으로, 어둠 속 괴수들에게 두려움의 대상이 되었다."
+  },
+  "환영 마법": {
+    mod: "신기루의 장막을 짜는",
+    noun: "몽환의 방랑자",
+    primary: "빛과 마음의 틈새를 교묘히 파고들어 전장의 시선과 의지를 손바닥처럼 흔드는 신비로운 방랑자다.",
+    secondary: "여기에 적의 혼란을 틈타 유유히 길을 여는 환영 술식이 더해져, 싸움조차 한 편의 연극처럼 풀어낸다.",
+    rumorF: "알듯 말듯한 미소와 함께 신비로운 술식을 펼쳐 보이는 모습에, 보는 이마다 묘한 매력에 빠져든다.",
+    rumorM: "힘의 정면 대결을 넘어 마음을 다루는 영리한 전략으로, 가장 적은 대가로 가장 큰 성과를 거둔다."
+  },
+  "회복 마법": {
+    mod: "성소의 빛을 품은",
+    noun: "치유의 순례자",
+    primary: "따스한 치유의 빛과 언데드를 물리치는 성스러운 권능으로 어둠 속에서도 희망을 지켜내는 순례자다.",
+    secondary: "여기에 상처를 어루만지고 지친 걸음을 일으키는 회복의 은총이 더해져, 끝까지 포기하지 않는 끈기를 보여준다.",
+    rumorF: "어두운 무덤 속에서도 환하고 포근한 빛을 밝혀 주는 따뜻한 마음씨 덕분에 가는 곳마다 환영받는다.",
+    rumorM: "죽음과 저주가 짙게 깔린 땅에서도 흔들리지 않는 빛을 들어 올려, 수많은 이에게 든든한 버팀목이 된다."
+  },
+  "마법 부여": {
+    mod: "고대 룬을 새기는",
+    noun: "영혼석의 현자",
+    primary: "영혼석에 깃든 마력을 무구와 장신구에 섬세하게 새겨 넣어 고대 유물의 진가를 깨우는 비술 장인이다.",
+    secondary: "여기에 장비마다 정교한 마법 부여를 얹어내는 안목이 더해져, 걸친 물건 하나하나가 특별한 힘을 발휘한다.",
+    rumorF: "신기한 마법 문양을 발견할 때마다 반짝이는 눈으로 일기장에 옮겨 적는 열정이 마법대학 학자 못지않다.",
+    rumorM: "고대의 룬과 마력의 결을 깊이 이해하는 현자로, 평범한 철검마저 전설의 유물로 거듭나게 만든다."
+  }
+};
+
+function getEpithetInfo(topSkills, data) {
+  const fem = isFemaleChar(data);
   if (!Array.isArray(topSkills) || topSkills.length < 2) {
     return {
       title: "스카이림의 미지를 걷는 모험가",
-      desc: "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가. 지나온 길마다 새로운 이야기의 페이지가 채워진다."
+      desc: fem
+        ? "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가다. 낯선 오솔길과 반짝이는 유물 앞에서 늘 두근거리는 마음을 안고 발걸음을 옮긴다. 지나온 길목마다 생생한 추억과 새로운 이야기의 페이지가 차곡차곡 채워지고 있다."
+        : "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가다. 거친 바람 속에서도 지도의 빈칸을 차분히 채워 나가며, 마주한 모든 인연과 시련을 가죽 일기장에 남긴다. 지나온 발자취 하나하나가 머지않아 스카이림의 새로운 서사가 될 것이다."
     };
   }
   const a = topSkills[0], b = topSkills[1];
   const hit = TOP_SKILL_EPITHETS[`${a}+${b}`] || TOP_SKILL_EPITHETS[`${b}+${a}`];
-  if (hit) return hit;
+  if (hit) {
+    const endLine = fem ? (hit.endF || "") : (hit.endM || "");
+    return {
+      title: hit.title,
+      desc: endLine ? `${hit.desc} ${endLine}` : hit.desc
+    };
+  }
+  const m1 = SKILL_POETIC_MATRIX[a];
+  const m2 = SKILL_POETIC_MATRIX[b];
+  if (m1 && m2) {
+    return {
+      title: `${m2.mod} ${m1.noun}`,
+      desc: `${m1.primary} ${m2.secondary} ${fem ? m1.rumorF : m1.rumorM}`
+    };
+  }
   return {
-    title: `${a}와 ${b}으로 길을 여는 모험가`,
-    desc: `뛰어난 ${a}의 감각과 ${b}의 지혜를 겸비해 미지의 유적과 시련을 돌파하는 모험가. 스카이림의 오래된 역사 속에서 누구보다 뚜렷한 발자취를 남긴다.`
+    title: `${withJosa(a, "와/과")} ${withJosa(b, "으로/로")} 길을 여는 모험가`,
+    desc: `뛰어난 ${a}의 감각과 ${b}의 지혜를 겸비해 미지의 유적과 시련을 돌파하는 모험가다. 낯선 땅에서도 자신만의 방식으로 활로를 열어내며, 스카이림의 오래된 역사 속에 누구보다 뚜렷한 발자취를 남긴다.`
   };
 }
 
-/* 바닐라 + 주요 모드 세력 4단계 NPC 회자체 사전 (modKey가 있으면 해당 모드 설치 시에만 자동 노출) */
+/* 바닐라 + 주요 모드 세력 4단계 NPC 회자체 사전 (localizedNames 자동 연동 + 미설치 모드 자동 제외) */
 const CORE_FACTION_META = [
   {
-    key: "드래곤본 박물관", icon: "박", defaultSpeaker: "박물관 오리엔", modKey: "lotd",
-    unjoined: "\"솔리튜드 박물관에 한 번 들러보게나. 유물에 눈이 반짝이는 모험가를 찾고 있거든.\"",
+    key: "드래곤본 박물관", icon: "박", speakerPrefix: "박물관 ", speakerNpcKey: "npc_auryen", speakerFallback: "오리엔", modKey: "lotd",
+    unjoined: (d) => `"${locName(d, "loc_solitude", "솔리튜드")} 박물관에 한 번 들러보게나. 유물에 눈이 반짝이는 모험가를 찾고 있거든."`,
     early: "\"자네가 가져온 첫 유물들을 전시대에 올리니 박물관에 활기가 도는군! 앞으로가 기대돼.\"",
     mid: "\"전시실이 벌써 북적이기 시작했네! 자네가 가져오는 유물 정리하느라 사서들이 쉴 틈이 없어.\"",
     high: "\"이제 탐리엘 전역에서 우리 박물관을 보러 찾아오네. 이 모든 전설은 자네 발걸음 덕분이야!\""
@@ -1894,49 +2202,49 @@ const CORE_FACTION_META = [
     high: "\"이제 길드 신입들이 전부 자네 무용담을 교과서처럼 외우고 다닌다네. 살아 있는 전설이야!\""
   },
   {
-    key: "스텐다르의 경계자", icon: "경", defaultSpeaker: "경계자 알타노", modKey: "vigilant",
+    key: "스텐다르의 경계자", icon: "경", speakerPrefix: "경계자 ", speakerNpcKey: "npc_altano", speakerFallback: "알타노", modKey: "vigilant",
     unjoined: "\"데이드라의 유혹이 도사리는 땅이오. 유물을 다룰 때일수록 언제나 경계를 늦추지 마시오.\"",
     early: "\"어둠 속 흔적을 좇으면서도 흔들리지 않는 맑은 눈을 가졌더군. 믿음직한 협력자요.\"",
     mid: "\"데이드라의 그림자가 짙어질 때마다 자네가 가장 먼저 앞장서 주는군. 스텐다르의 자비가 함께하길.\"",
     high: "\"어둠 너머의 시련마저 이겨낸 진정한 수호자요. 자네가 지켜낸 평화를 스카이림은 잊지 않을 것이오.\""
   },
   {
-    key: "컴패니언즈", icon: "컴", defaultSpeaker: "컴패니언즈 빌카스", modKey: null,
+    key: "컴패니언즈", icon: "컴", speakerPrefix: "컴패니언즈 ", speakerNpcKey: "npc_vilkas", speakerFallback: "빌카스", modKey: null,
     unjoined: "\"검을 들 각오가 되어 있다면 요르바스커의 문을 두드려라. 명예는 행동으로 증명하는 법이다.\"",
     early: "\"겉보기와 달리 연무장에서 검을 맞대 보니 제법 단단한 심지가 느껴지더군.\"",
     mid: "\"전장에선 누구보다 용맹하고 거침이 없더군. 방패 형제라 부르기에 부족함이 없어.\"",
     high: "\"이스그라모어의 전설이 지금 살아 숨 쉰다면 아마 자네 같은 모습일 걸세. 요르바스커의 자랑이야.\""
   },
   {
-    key: "윈터홀드 마법대학", icon: "마", defaultSpeaker: "마법대학 톨프디르", modKey: null,
-    unjoined: "\"고대 마법과 유적에 관심이 있다면 윈터홀드에서 배울 것이 많을 걸세. 학문의 문은 열려 있네.\"",
+    key: "윈터홀드 마법대학", icon: "마", speakerPrefix: "마법대학 ", speakerNpcKey: "npc_tolfdir", speakerFallback: "톨프디르", modKey: null,
+    unjoined: (d) => `"고대 마법과 유적에 관심이 있다면 ${locName(d, "loc_winterhold", "윈터홀드")}에서 배울 것이 많을 걸세. 학문의 문은 열려 있네."`,
     early: "\"고대 문양과 사아쌀의 흔적만 보면 수업 시간에도 눈을 반짝이는 열정적인 견습생이지!\"",
     mid: "\"고대 마법 구조를 꿰뚫어 보는 눈이 예사롭지 않아. 이젠 내가 오히려 자네에게 묻고 있군.\"",
     high: "\"아르카네움의 모든 고서가 자네의 발자취를 기록해도 모자랄 걸세. 마법대학의 귀중한 보배야.\""
   },
   {
-    key: "도둑 길드", icon: "도", defaultSpeaker: "도둑 길드 브린욜프", modKey: null,
-    unjoined: "\"주머니가 제법 두둑해 보이는군. 리프튼 시장에서 흥미로운 거래 얘기 좀 나눠볼까?\"",
+    key: "도둑 길드", icon: "도", speakerPrefix: "도둑 길드 ", speakerNpcKey: "npc_brynjolf", speakerFallback: "브린욜프", modKey: null,
+    unjoined: (d) => `"주머니가 제법 두둑해 보이는군. ${locName(d, "loc_riften", "리프튼")} 시장에서 흥미로운 거래 얘기 좀 나눠볼까?"`,
     early: "\"그림자처럼 움직이면서 자물쇠 솜씨까지 꽤 쓸만하더군. 지켜볼 만한 신입이야.\"",
     mid: "\"래기드 플래건에서 다들 자네 얘기뿐이야. 유적 함정도 우리 금고처럼 가뿐히 따버린다면서?\"",
     high: "\"길드가 다시 황금기를 맞았네. 고대의 비밀과 그림자의 세계를 둘 다 꿰뚫는 사람은 자네뿐이야.\""
   },
   {
-    key: "바드 대학", icon: "바", defaultSpeaker: "바드 대학 비아르모", modKey: null,
+    key: "바드 대학", icon: "바", speakerPrefix: "바드 대학 ", speakerNpcKey: "npc_viarmo", speakerFallback: "비아르모", modKey: null,
     unjoined: "\"스카이림 곳곳의 모험담이 쌓이면 바드 대학에 들러 노래로 남겨보게나. 훌륭한 소재가 될 걸세.\"",
     early: "\"직접 겪은 탐험담을 들려줄 때마다 학생들이 넋을 놓고 받아 적고 있더군.\"",
-    mid: "\"자네의 여정 하나하나가 이미 훌륭한 서사시야. 솔리튜드 여관마다 자네 노래가 울려 퍼지네!\"",
+    mid: (d) => `"자네의 여정 하나하나가 이미 훌륭한 서사시야. ${locName(d, "loc_solitude", "솔리튜드")} 여관마다 자네 노래가 울려 퍼지네!"`,
     high: "\"수백 년 뒤에도 스카이림의 바드들이 자네의 모험 일기를 노래할 걸세. 역사의 산증인이야.\""
   },
   {
-    key: "다크 브라더후드", icon: "암", defaultSpeaker: "성소 나지르", modKey: null,
+    key: "다크 브라더후드", icon: "암", speakerPrefix: "성소 ", speakerNpcKey: "npc_nazir", speakerFallback: "나지르", modKey: null,
     unjoined: "\"밤의 어머니의 속삭임을 아직 듣지 못한 모양이군. 어둠은 준비된 자만을 부르지.\"",
     early: "\"계약 처리가 군더더기 없이 깔끔하더군. 성소에 오래간만에 쓸만한 신입이 들어왔어.\"",
     mid: "\"스카이림 귀족들이 밤마다 문단속을 두 번씩 한다더군. 다 자네가 남긴 침묵 덕분이지.\"",
     high: "\"시디스의 축복이 함께하는군. 이제 밤의 어둠 자체가 자네 이름에 고개를 숙여.\""
   },
   {
-    key: "던가드", icon: "던", defaultSpeaker: "던가드 이스란", modKey: "dawnguard", optionalUntilJoined: true,
+    key: "던가드", icon: "던", speakerPrefix: "던가드 ", speakerNpcKey: "npc_isran", speakerFallback: "이스란", modKey: "dawnguard", optionalUntilJoined: true,
     unjoined: "\"흡혈귀 놈들이 다시 기승을 부리고 있어. 싸울 의지가 있다면 던가드 요새로 찾아오게.\"",
     early: "\"석궁 잡는 폼이 제법이군. 밤의 괴물들을 사냥하는 데 톡톡히 한몫하겠어.\"",
     mid: "\"요새 대원들이 전부 자네를 믿고 등을 맡기더군. 새벽의 수호자란 말이 아깝지 않아.\"",
@@ -1950,20 +2258,28 @@ const CORE_FACTION_META = [
     high: "\"붉은 성채의 정점에 오른 자여, 스카이림의 밤은 이제 온전히 그대의 발아래 있소.\""
   },
   {
-    key: "제국군", icon: "제", defaultSpeaker: "솔리튜드 리케 특사", modKey: null, optionalUntilJoined: true,
+    key: "제국군", icon: "제", speakerPrefix: "", speakerNpcKey: "npc_rikke", speakerFallback: "리케", speakerSuffix: " 특사", modKey: null, optionalUntilJoined: true,
     unjoined: "\"스카이림의 질서를 되찾기 위해 제국군은 언제든 유능한 인재를 환영하네.\"",
     early: "\"보조병 치고 전술 이해도가 뛰어나더군. 툴리우스 장군님도 유심히 보고 계셔.\"",
     mid: "\"요새 탈환전마다 자네 부대가 선봉에 섰다는 보고가 올라오더군. 제국의 든든한 기둥이야.\"",
     high: "\"스카이림 전역에 제국의 깃발이 다시 펄럭이는 건 자네의 공로가 가장 커. 경의를 표하네.\""
   },
   {
-    key: "스톰클록", icon: "폭", defaultSpeaker: "윈드헬름 갈마르", modKey: null, optionalUntilJoined: true,
-    unjoined: "\"스카이림은 노드의 땅이다! 진정한 자유를 위해 싸울 뜻이 있다면 윈드헬름으로 오게.\"",
+    key: "스톰클록", icon: "폭", speakerPrefix: "", speakerNpcKey: "npc_galmar", speakerFallback: "갈마르", speakerSuffix: "", modKey: null, optionalUntilJoined: true,
+    unjoined: (d) => `"스카이림은 노드의 땅이다! 진정한 자유를 위해 싸울 뜻이 있다면 ${withJosa(locName(d, "loc_windhelm", "윈드헬름"), "으로/로")} 오게."`,
     early: "\"추운 바다의 시련을 통과했군. 제법 뱃심이 두둑한 전사야.\"",
     mid: "\"전장마다 울프릭 님 곁에서 거침없이 밀고 들어가더군! 스톰클록의 사기가 하늘을 찔러.\"",
     high: "\"스카이림의 자유를 되찾은 진정한 영웅일세! 오늘 밤은 벌꿀주 잔이 마르지 않겠군!\""
   }
 ];
+
+function resolveFactionSpeaker(meta, data) {
+  if (meta.speakerNpcKey) {
+    const npc = locName(data, meta.speakerNpcKey, meta.speakerFallback || "");
+    return `${meta.speakerPrefix || ""}${npc}${meta.speakerSuffix || ""}`.trim();
+  }
+  return meta.defaultSpeaker || meta.key;
+}
 
 /* 지형별 현장 메모 (여성: 발랄·살짝 깜찍 / 남성: 진중·묵직) */
 const TERRAIN_MEMO_TEMPLATES = {
@@ -2141,7 +2457,7 @@ function buildOfflineDiary(data) {
   let p1 = "", p2 = "", p3 = "";
 
   if (fem) {
-    const compStr = companions.length > 0 ? `${companions.slice(0, 2).join(", ")}랑 나란히 발을 맞춰 ` : `가죽 배낭을 야무지게 고쳐 메고 혼자 `;
+    const compStr = companions.length > 0 ? `${withJosa(companions.slice(0, 2).join(", "), "이랑/랑")} 나란히 발을 맞춰 ` : `가죽 배낭을 야무지게 고쳐 메고 혼자 `;
     if (visited.length >= 3) {
       const others = visited.filter(v => v !== mainLoc).slice(0, 3);
       p1 = `이번 여정은 ${compStr}${others.join(", ")} 일대를 차례로 돌아다니며 지도의 빈칸을 채우는 걸로 시작했어! 거친 바람을 뚫고 마침내 ${mainLoc}에 짠 하고 도착했을 땐, 눈앞에 펼쳐진 멋진 풍경 덕분에 배낭 무거운 줄도 깜빡 잊어버렸지 뭐야~`;
@@ -2162,14 +2478,14 @@ function buildOfflineDiary(data) {
       const nStr = allNew.slice(0, 3).map(x => `'${x}'`).join(", ");
       p2 = `길 위에서 ${nStr} 같은 흥미진진한 의뢰랑 소문들을 새로 들었어! 아직 풀어야 할 수수께끼가 산더미처럼 쌓여 있지만, 단서가 하나씩 늘어날수록 일기장 채우는 재미가 쏠쏠한 법이잖아?`;
     } else {
-      p2 = `급하게 서두를 필요는 없지! 낡은 석비의 문양 한 줄, 길가 야영지의 쪽지 하나도 그냥 지나치지 않고 예쁘게 적어 두는 게 ${charName}다운 모험 방식이니까. ${weapon ? `${weapon}을(를) 반짝반짝 손질하며 다음 탐험을 머릿속으로 그려 봤어.` : `지도 위에 다음 목적지를 살며시 표시해 뒀어.`}`;
+      p2 = `급하게 서두를 필요는 없지! 낡은 석비의 문양 한 줄, 길가 야영지의 쪽지 하나도 그냥 지나치지 않고 예쁘게 적어 두는 게 ${charName}다운 모험 방식이니까. ${weapon ? `${withJosa(weapon, "을/를")} 반짝반짝 손질하며 다음 탐험을 머릿속으로 그려 봤어.` : `지도 위에 다음 목적지를 살며시 표시해 뒀어.`}`;
     }
 
     p3 = lotdCur > 0
       ? `해가 뉘엿뉘엿 저물어 여관 불빛이 반짝일 무렵, 젖은 장화를 털어내며 오늘의 기록을 갈무리했어. 벌써 박물관에 ${lotdCur.toLocaleString()}점이나 모였다니 뿌듯해! 내일은 또 어떤 반짝이는 보물과 이야기가 날 반겨 줄까?${faith ? ` (${faith}의 가호 속에서 포근한 밤을 보내야지~)` : ""}`
       : `해가 기울어 모닥불 옆에 옹기종기 앉아 오늘 지나온 길과 소중한 인연들을 가죽 일기장에 옮겨 적었어. ${faith ? `${faith}께 작은 기도를 올린 뒤, ` : ""}내일 펼쳐질 새로운 모험을 기대하며 기분 좋게 눈을 감아 본다!`;
   } else {
-    const compStr = companions.length > 0 ? `${companions.slice(0, 2).join(", ")}와 동행하여 ` : `홀로 장비를 점검한 뒤 `;
+    const compStr = companions.length > 0 ? `${withJosa(companions.slice(0, 2).join(", "), "와/과")} 동행하여 ` : `홀로 장비를 점검한 뒤 `;
     if (visited.length >= 3) {
       const others = visited.filter(v => v !== mainLoc).slice(0, 3);
       p1 = `이번 여정은 ${compStr}${others.join(", ")} 일대를 차례로 밟으며 지도의 공백을 채우는 것으로 시작했다. 거친 바람을 뚫고 마침내 ${mainLoc}에 당도했을 때, 눈앞에 펼쳐진 스카이림의 웅장한 풍경 앞에서 잠시 숨을 골랐다.`;
@@ -2205,38 +2521,47 @@ function buildOfflineDiary(data) {
    2. 바닐라 · DLC · CC 공식 주택 17종 정의 (DLC/CC 미설치 시 '확인불가')
    ========================================================================= */
 const VANILLA_DLC_HOUSES = [
-  { id: "whiterun",   name: "브리즈홈",       hold: "화이트런", dlc: null },
-  { id: "riften",     name: "허니사이드",     hold: "리프튼",   dlc: null },
-  { id: "markarth",   name: "블린드렐 홀",    hold: "마르카스", dlc: null },
-  { id: "windhelm",   name: "흐예림",         hold: "윈드헬름", dlc: null },
-  { id: "solitude",   name: "프라우드스파이어", hold: "솔리튜드", dlc: null },
-  { id: "falkreath",  name: "레이크뷰 저택",  hold: "팔크리스", dlc: "hearthfire" },
-  { id: "morthal",    name: "윈드스타드",     hold: "모쌀",     dlc: "hearthfire" },
-  { id: "dawnstar",   name: "헬야르첸 홀",    hold: "던스타",   dlc: "hearthfire" },
-  { id: "solstheim",  name: "세버린 저택",    hold: "솔스트하임", dlc: "dragonborn" }
+  { id: "whiterun",   name: "브리즈홈",        locKey: "house_whiterun",   hold: "화이트런",   holdLocKey: "loc_whiterun",   dlc: null },
+  { id: "riften",     name: "허니사이드",      locKey: "house_riften",     hold: "리프튼",     holdLocKey: "loc_riften",     dlc: null },
+  { id: "markarth",   name: "블린드렐 홀",     locKey: "house_markarth",   hold: "마르카스",   holdLocKey: "loc_markarth",   dlc: null },
+  { id: "windhelm",   name: "흐예림",          locKey: "house_windhelm",   hold: "윈드헬름",   holdLocKey: "loc_windhelm",   dlc: null },
+  { id: "solitude",   name: "프라우드스파이어", locKey: "house_solitude",   hold: "솔리튜드",   holdLocKey: "loc_solitude",   dlc: null },
+  { id: "falkreath",  name: "레이크뷰 저택",   locKey: "house_falkreath",  hold: "팔크리스",   holdLocKey: "loc_falkreath",  dlc: "hearthfire" },
+  { id: "morthal",    name: "윈드스타드",      locKey: "house_morthal",    hold: "모쌀",       holdLocKey: "loc_morthal",    dlc: "hearthfire" },
+  { id: "dawnstar",   name: "헬야르첸 홀",     locKey: "house_dawnstar",   hold: "던스타",     holdLocKey: "loc_dawnstar",   dlc: "hearthfire" },
+  { id: "solstheim",  name: "세버린 저택",     locKey: "house_solstheim",  hold: "솔스트하임", holdLocKey: "loc_solstheim",  dlc: "dragonborn" }
 ];
 
 const CC_HOUSES = [
-  { id: "cc_tundra",     name: "툰드라 농장",   ccKey: "cc_tundra" },
-  { id: "cc_shadowfoot", name: "섀도풋 성소",   ccKey: "cc_shadowfoot" },
-  { id: "cc_hendraheim", name: "헨드라하임",    ccKey: "cc_hendraheim" },
-  { id: "cc_myrwatch",   name: "마이르워치",    ccKey: "cc_myrwatch" },
-  { id: "cc_goldenhills",name: "골든힐스 농장", ccKey: "cc_goldenhills" },
-  { id: "cc_bloodchill", name: "블러드칠 저택", ccKey: "cc_bloodchill" },
-  { id: "cc_gallows",    name: "갤로우즈 홀",   ccKey: "cc_gallows" },
-  { id: "cc_nchuanthumz",name: "은추안툼즈",    ccKey: "cc_nchuanthumz" }
+  { id: "cc_tundra",     name: "툰드라 농장",   locKey: "house_cc_tundra",      ccKey: "cc_tundra" },
+  { id: "cc_shadowfoot", name: "섀도풋 성소",   locKey: "house_cc_shadowfoot",  ccKey: "cc_shadowfoot" },
+  { id: "cc_hendraheim", name: "헨드라하임",    locKey: "house_cc_hendraheim",  ccKey: "cc_hendraheim" },
+  { id: "cc_myrwatch",   name: "마이르워치",    locKey: "house_cc_myrwatch",    ccKey: "cc_myrwatch" },
+  { id: "cc_goldenhills",name: "골든힐스 농장", locKey: "house_cc_goldenhills", ccKey: "cc_goldenhills" },
+  { id: "cc_bloodchill", name: "블러드칠 저택", locKey: "house_cc_bloodchill",  ccKey: "cc_bloodchill" },
+  { id: "cc_gallows",    name: "갤로우즈 홀",   locKey: "house_cc_gallows",     ccKey: "cc_gallows" },
+  { id: "cc_nchuanthumz",name: "은추안툼즈",    locKey: "house_cc_nchuanthumz", ccKey: "cc_nchuanthumz" }
 ];
 
 /* =========================================================================
    3. 스카이림 공식 도전과제 75종 전체 사전 (본편 50 + 던가드 10 + 하스파이어 5 + 드래곤본 10)
       mode: "single" (진행중/완료/실패) | "collect" (진행 % + 게이지)
    ========================================================================= */
-const DAEDRIC_FAIL_REASONS = {
-  DA03: "클라비쿠스 바일의 시련에서 바르바스를 베고 '참회의 도끼'를 택해 가면의 인연이 끊어졌다.",
-  DA07: "던스타의 신화 여명회 의뢰에서 실루스를 살려 두어 '메이룬스의 면도날'이 조각난 채 남았다.",
-  DA11: "마르카스 망자의 전당에서 베룰루스 사제를 구해내어 '나미라의 반지'를 손에 넣지 못했다.",
-  DA16: "던스타의 악몽 속에서 에란두르가 '부패의 해골'을 파괴하도록 두어 유물이 사라졌다."
-};
+function getDaedricFailReason(code, data) {
+  const barbas = locName(data, "npc_barbas", "바르바스");
+  const silus = locName(data, "npc_silus", "실루스");
+  const verulus = locName(data, "npc_verulus", "베룰루스");
+  const erandur = locName(data, "npc_erandur", "에란두르");
+  const dawnstar = locName(data, "loc_dawnstar", "던스타");
+  const markarth = locName(data, "loc_markarth", "마르카스");
+  const map = {
+    DA03: `클라비쿠스 바일의 시련에서 ${withJosa(barbas, "을/를")} 베고 '참회의 도끼'를 택해 가면의 인연이 끊어졌다.`,
+    DA07: `${dawnstar}의 신화 여명회 의뢰에서 ${withJosa(silus, "을/를")} 살려 두어 '메이룬스의 면도날'이 조각난 채 남았다.`,
+    DA11: `${markarth} 망자의 전당에서 ${verulus} 사제를 구해내어 '나미라의 반지'를 손에 넣지 못했다.`,
+    DA16: `${dawnstar}의 악몽 속에서 ${withJosa(erandur, "이/가")} '부패의 해골'을 파괴하도록 두어 유물이 사라졌다.`
+  };
+  return map[code] || `${code}의 선택에서 유물을 놓쳤다.`;
+}
 
 const SKYRIM_ACHIEVEMENTS_75 = [
   // -------------------- [본편 메인 서사 8종] --------------------
@@ -2483,7 +2808,7 @@ function buildAllAchievements(data) {
       if (daedricMissed.length > 0 && current < 15) {
         done = false;
         failed = true;
-        const reasons = daedricMissed.map(code => DAEDRIC_FAIL_REASONS[code] || `${code}의 선택에서 유물을 놓쳤다.`);
+        const reasons = daedricMissed.map(code => getDaedricFailReason(code, data));
         failReason = `${reasons.join(" ")} 15종을 모두 모으려면 해당 선택 이전의 세이브로 되돌아가야 한다.`;
       } else if (current >= 15) {
         done = true;
@@ -2539,7 +2864,7 @@ function buildAllAchievements(data) {
     // 3) 선택지 분기 실패 판정 (다크 브라더후드 파멸 / 전쟁 영웅)
     if (def.failable === "db" && !done && dbDestroyed) {
       failed = true;
-      failReason = "버려진 오두막에서 아스트리드를 처단해 다크 브라더후드의 불씨가 꺼졌다. 암살단의 서사를 보려면 오두막 이전의 세이브로 되돌아가야 한다.";
+      failReason = `버려진 오두막에서 ${withJosa(locName(data, "npc_astrid", "아스트리드"), "을/를")} 처단해 다크 브라더후드의 불씨가 꺼졌다. 암살단의 서사를 보려면 오두막 이전의 세이브로 되돌아가야 한다.`;
     }
     if (def.failable === "war_hero" && !done && warHeroMissed) {
       failed = true;
@@ -2633,9 +2958,43 @@ function buildRumors(data) {
   const ap = data.achievementProgress || {};
   const chron = Array.isArray(data.chronicle) ? data.chronicle : [];
 
-  const hasVisitedLoc = (kwList) => chron.some(c =>
-    c.kind === "location" && kwList.some(k => String(c.title || "").includes(k))
-  );
+  // 인게임 한패 자동 동기화 이름 (localizedNames 미전달 시 기본 한글 폴백)
+  const L = {
+    hallVigilant: locName(data, "loc_hall_of_vigilant", "경계병의 회관"),
+    helgen: locName(data, "loc_helgen", "헬겐"),
+    dragonsreach: locName(data, "loc_dragonsreach", "드래곤스리치"),
+    bloatedGrotto: locName(data, "loc_bloated_grotto", "부풀어 오른 자의 동굴"),
+    loreiusFarm: locName(data, "loc_loreius_farm", "로레이우스 농장"),
+    ivarstead: locName(data, "loc_ivarstead", "아이바스테드"),
+    thalmorEmbassy: locName(data, "loc_thalmor_embassy", "탈모어 대사관"),
+    skuldafn: locName(data, "loc_skuldafn", "스쿨다픈"),
+    highHrothgar: locName(data, "loc_high_hrothgar", "하이 흐로스가"),
+    whiterun: locName(data, "loc_whiterun", "화이트런"),
+    solitude: locName(data, "loc_solitude", "솔리튜드"),
+    windhelm: locName(data, "loc_windhelm", "윈드헬름"),
+    falkreath: locName(data, "loc_falkreath", "팔크리스"),
+    dawnstar: locName(data, "loc_dawnstar", "던스타"),
+    markarth: locName(data, "loc_markarth", "마르카스"),
+    hjerim: locName(data, "house_windhelm", "흐예림"),
+    lakeview: locName(data, "house_falkreath", "레이크뷰 저택"),
+    farengar: locName(data, "npc_farengar", "파렌가르"),
+    narfi: locName(data, "npc_narfi", "나르피"),
+    evette: locName(data, "npc_evette", "이벳 산"),
+    malborn: locName(data, "npc_malborn", "말본"),
+    barbas: locName(data, "npc_barbas", "바르바스"),
+    nahkriin: locName(data, "npc_nahkriin", "나크린"),
+    auryen: locName(data, "npc_auryen", "오리엔"),
+    altano: locName(data, "npc_altano", "알타노")
+  };
+
+  const hasVisitedLoc = (kwList) => {
+    const cleanKws = kwList.map(k => String(k || "").trim().toLowerCase()).filter(Boolean);
+    return chron.some(c => {
+      if (c.kind !== "location") return false;
+      const t = String(c.title || "").toLowerCase();
+      return cleanKws.some(k => t.includes(k));
+    });
+  };
 
   const mq101Done = Boolean(rf.mq101Done ?? st.unbound?.done);
   const mq103Done = Boolean(rf.mq103Done ?? st.bleak_falls?.done);
@@ -2646,7 +3005,10 @@ function buildRumors(data) {
   const mq305Done = Boolean(rf.mq305Done ?? st.dragonslayer?.done);
 
   const dgStarted = Boolean(rf.dawnguardStarted ?? st.dg_awakening?.done);
-  const hallVisited = Boolean(rf.hallOfVigilantVisited || hasVisitedLoc(["경계병의 회관", "경계자의 회관", "Hall of the Vigilant"]));
+  const hallVisited = Boolean(
+    rf.hallOfVigilantVisited ||
+    hasVisitedLoc([L.hallVigilant, "경계병의 회관", "경계자의 회관", "Hall of the Vigilant"])
+  );
   const falkreathHouse = data.housing?.vanilla?.falkreath === true;
   const dbJoined = Boolean(rf.dbJoined ?? st.with_friends?.done);
   const dbDestroyed = Boolean(rf.dbDestroyed ?? ap.darkBrotherhoodDestroyed);
@@ -2655,7 +3017,10 @@ function buildRumors(data) {
   const cwFinaleDone = Boolean(rf.cwFinaleDone ?? st.hero_of_skyrim?.done);
   const truceDone = Boolean(rf.truceDone);
   const da05Started = Boolean(rf.da05Started);
-  const bloatedVisited = Boolean(rf.bloatedGrottoVisited || hasVisitedLoc(["부풀어 오른 자의 동굴", "부푼 자의 동굴", "Bloated Man"]));
+  const bloatedVisited = Boolean(
+    rf.bloatedGrottoVisited ||
+    hasVisitedLoc([L.bloatedGrotto, "부풀어 오른 자의 동굴", "부푼 자의 동굴", "부풀은 시내 암굴", "Bloated Man"])
+  );
   const ciceroDone = Boolean(rf.ciceroCartDone);
   const narfiDone = Boolean(rf.narfiQuestDone);
   const spicedWineDone = Boolean(rf.spicedWineDone);
@@ -2685,38 +3050,37 @@ function buildRumors(data) {
       id: "hall_of_vigilant",
       cat: "시기 한정",
       icon: "🕯",
-      title: "경계병의 회관에 드리운 그림자",
-      region: "던스타 남쪽 설원 (페일 영지)",
+      title: `${L.hallVigilant}에 드리운 그림자`,
+      region: `${L.dawnstar} 남쪽 설원 (페일 영지)`,
       timing,
       status,
       text: status === "missed"
         ? (fem
-            ? "던스타 남쪽 경계병의 회관은 결국 밤의 습격을 피하지 못하고 잿더미가 되어 버렸대… 한 발만 더 빨랐더라면 따스한 불빛이 켜진 회관을 볼 수 있었을 텐데."
-            : "던스타 남쪽 경계병의 회관은 결국 어둠의 습격을 받아 무너져 내렸다. 불타기 전 회관의 모습은 이제 지나간 기억으로만 남게 되었다.")
+            ? `${L.dawnstar} 남쪽 ${withJosa(L.hallVigilant, "은/는")} 결국 밤의 습격을 피하지 못하고 잿더미가 되어 버렸대… 한 발만 더 빨랐더라면 따스한 불빛이 켜진 회관을 볼 수 있었을 텐데.`
+            : `${L.dawnstar} 남쪽 ${withJosa(L.hallVigilant, "은/는")} 결국 어둠의 습격을 받아 무너져 내렸다. 불타기 전 회관의 모습은 이제 지나간 기억으로만 남게 되었다.`)
         : (fem
-            ? "요즘 들어 던스타 남쪽 경계병의 회관 근처에 못 보던 수상한 그림자들이 자꾸 어른거린대. 더 늦기 전에 불빛이 따스한 지금 한 번 회관을 방문해 보는 것도 좋을 것 같아~"
-            : "최근 던스타 남쪽 경계병의 회관 인근에 불길한 그림자가 맴돈다는 이야기가 들린다. 큰 화가 닥치기 전에 회관이 온전한 지금 한 번 들러 두는 편이 좋겠다.")
+            ? `요즘 들어 ${L.dawnstar} 남쪽 ${L.hallVigilant} 근처에 못 보던 수상한 그림자들이 자꾸 어른거린대. 더 늦기 전에 불빛이 따스한 지금 한 번 들러 보는 것도 좋을 것 같아~`
+            : `최근 ${L.dawnstar} 남쪽 ${L.hallVigilant} 인근에 불길한 그림자가 맴돈다는 이야기가 들린다. 큰 화가 닥치기 전에 회관이 온전한 지금 한 번 들러 두는 편이 좋겠다.`)
     });
   }
 
   // 2) 대체 시작(Alternate Perspective) 설치 시: 헬겐 사변 이전 방문
   if (mods.alternatePerspective) {
-    let status = mq101Done ? "done" : "urgent";
     rumors.push({
       id: "ap_helgen_intact",
       cat: "모드 여정",
       icon: "🏰",
-      title: "폭풍 전야의 평화로운 성채, 헬겐",
-      region: "남쪽 산길 · 헬겐 성채",
+      title: `폭풍 전야의 평화로운 성채, ${L.helgen}`,
+      region: `남쪽 산길 · ${L.helgen} 성채`,
       timing: mq101Done ? "운명의 불길 이후" : "메인 서사 시작 전 한정",
       status: mq101Done ? "done" : (level <= 15 ? "urgent" : "watch"),
       text: mq101Done
         ? (fem
-            ? "평화로웠던 헬겐의 여관 불빛은 이제 검은 날개의 기억과 함께 역사의 한 페이지로 넘어갔어."
-            : "한때 고요하던 헬겐의 풍경은 검은 용의 포효와 함께 거대한 서사의 서막으로 바뀌었다.")
+            ? `평화로웠던 ${L.helgen}의 여관 불빛은 이제 검은 날개의 기억과 함께 역사의 한 페이지로 넘어갔어.`
+            : `한때 고요하던 ${L.helgen}의 풍경은 검은 용의 포효와 함께 거대한 서사의 서막으로 바뀌었다.`)
         : (fem
-            ? "지금 헬겐은 아직 여관 불빛이 포근하게 켜진 평화로운 성채 마을이래! 하늘에 거대한 운명이 내려앉기 전에 마을 골목이랑 사람들 이야기를 미리 구경해 보는 건 어때?"
-            : "헬겐은 아직 전란의 불길이 닿지 않은 온전한 성채 마을로 남아 있다. 운명의 서사가 본격적으로 열리기 전에 마을의 본래 모습을 눈에 담아 두는 것도 값진 기록이 될 것이다.")
+            ? `지금 ${withJosa(L.helgen, "은/는")} 아직 여관 불빛이 포근하게 켜진 평화로운 성채 마을이래! 하늘에 거대한 운명이 내려앉기 전에 마을 골목이랑 사람들 이야기를 미리 구경해 보는 건 어때?`
+            : `${withJosa(L.helgen, "은/는")} 아직 전란의 불길이 닿지 않은 온전한 성채 마을로 남아 있다. 운명의 서사가 본격적으로 열리기 전에 마을의 본래 모습을 눈에 담아 두는 것도 값진 기록이 될 것이다.`)
     });
   }
 
@@ -2729,17 +3093,17 @@ function buildRumors(data) {
       id: "dragonsreach_book",
       cat: "시기 한정",
       icon: "📕",
-      title: "드래곤스리치 마법사의 책상 위 희귀 서적",
-      region: "화이트런 · 드래곤스리치",
+      title: `${L.dragonsreach} 마법사의 책상 위 희귀 서적`,
+      region: `${L.whiterun} · ${L.dragonsreach}`,
       timing: mq103Done ? "드래곤스톤 반납 이후" : "드래곤스톤 반납 전 한정",
       status,
       text: status === "missed"
         ? (fem
-            ? "드래곤스톤 연구로 성채가 발칵 뒤집힌 뒤로, 파렌가르 책상 위에 놓여 있던 낡은 영지 기록서는 어느새 서고 깊숙이 치워져 버린 모양이야."
-            : "드래곤스톤이 전해진 이후 성채의 책상이 정리되며, 궁정 마법사 곁에 놓여 있던 희귀 기록서는 더 이상 눈에 띄지 않게 되었다.")
+            ? `드래곤스톤 연구로 성채가 발칵 뒤집힌 뒤로, ${L.farengar} 책상 위에 놓여 있던 낡은 영지 기록서는 어느새 서고 깊숙이 치워져 버린 모양이야.`
+            : `드래곤스톤이 전해진 이후 성채의 책상이 정리되며, 궁정 마법사 ${L.farengar} 곁에 놓여 있던 희귀 기록서는 더 이상 눈에 띄지 않게 되었다.`)
         : (fem
-            ? "화이트런 드래곤스리치 궁정 마법사 방에 스카이림에서도 좀처럼 보기 힘든 희귀한 서적('영주 갸룬드의 영지')이 놓여 있대! 드래곤스톤 때문에 성채가 바빠지기 전에 살짝 들러서 읽어 두면 좋겠지?"
-            : "화이트런 드래곤스리치 궁정 마법사의 작업대 인근에 희귀한 옛 기록서가 놓여 있다는 소문이다. 드래곤스톤 건으로 성채가 분주해지기 전에 한 번 살펴두는 편이 좋겠다.")
+            ? `${L.whiterun} ${L.dragonsreach} 궁정 마법사 방에 스카이림에서도 좀처럼 보기 힘든 희귀한 서적('영주 갸룬드의 영지')이 놓여 있대! 드래곤스톤 때문에 성채가 바빠지기 전에 살짝 들러서 읽어 두면 좋겠지?`
+            : `${L.whiterun} ${L.dragonsreach} 궁정 마법사의 작업대 인근에 희귀한 옛 기록서가 놓여 있다는 소문이다. 드래곤스톤 건으로 성채가 분주해지기 전에 한 번 살펴두는 편이 좋겠다.`)
     });
   }
 
@@ -2753,17 +3117,17 @@ function buildRumors(data) {
       id: "bloated_mans_grotto",
       cat: "시기 한정",
       icon: "⚔",
-      title: "부풀어 오른 자의 동굴과 잊힌 칼날의 맹세",
-      region: "화이트런 서남쪽 · 부풀어 오른 자의 동굴",
-      timing: da05Started ? "붉은 달의 사냥 이후" : "팔크리스 감옥 사연(달빛 아래) 이전",
+      title: `${withJosa(L.bloatedGrotto, "와/과")} 잊힌 칼날의 맹세`,
+      region: `${L.whiterun} 서남쪽 · ${L.bloatedGrotto}`,
+      timing: da05Started ? "붉은 달의 사냥 이후" : `${L.falkreath} 감옥 사연(달빛 아래) 이전`,
       status,
       text: status === "missed"
         ? (fem
-            ? "붉은 달빛의 사냥이 동굴을 뒤덮으면서, 탈로스 성소 앞에 남겨져 있던 옛 블레이드 검사의 검과 쪽지는 자취를 감춰 버렸대."
-            : "사냥의 군주가 동굴의 풍경을 뒤바꾸어 놓았다. 성소 앞에 잠들어 있던 옛 블레이드 검사의 유품은 이제 되찾기 어려워졌다.")
+            ? `붉은 달빛의 사냥이 ${withJosa(L.bloatedGrotto, "을/를")} 뒤덮으면서, 탈로스 성소 앞에 남겨져 있던 옛 블레이드 검사의 검과 쪽지는 자취를 감춰 버렸대.`
+            : `사냥의 군주가 ${L.bloatedGrotto}의 풍경을 뒤바꾸어 놓았다. 성소 앞에 잠들어 있던 옛 블레이드 검사의 유품은 이제 되찾기 어려워졌다.`)
         : (fem
-            ? "화이트런 서남쪽 '부풀어 오른 자의 동굴' 깊은 곳 탈로스 성소에 옛 블레이드 검사가 남긴 특별한 검과 쪽지가 잠들어 있대! 팔크리스 감옥의 늑대 사연에 휘말리면 동굴 풍경이 싹 바뀐다니까, 그 전에 먼저 들러보자!"
-            : "화이트런 서남쪽 '부풀어 오른 자의 동굴'에는 옛 블레이드 검사가 남긴 고유한 검과 기록이 잠들어 있다고 전해진다. 팔크리스의 붉은 달 사냥이 시작되면 동굴의 모습 자체가 영구히 바뀌므로 그 전에 답사해 두어야 한다.")
+            ? `${L.whiterun} 서남쪽 '${L.bloatedGrotto}' 깊은 곳 탈로스 성소에 옛 블레이드 검사가 남긴 특별한 검과 쪽지가 잠들어 있대! ${L.falkreath} 감옥의 늑대 사연에 휘말리면 동굴 풍경이 싹 바뀐다니까, 그 전에 먼저 들러보자!`
+            : `${L.whiterun} 서남쪽 '${L.bloatedGrotto}'에는 옛 블레이드 검사가 남긴 고유한 검과 기록이 잠들어 있다고 전해진다. ${L.falkreath}의 붉은 달 사냥이 시작되면 동굴의 모습 자체가 영구히 바뀌므로 그 전에 답사해 두어야 한다.`)
     });
   }
 
@@ -2776,17 +3140,17 @@ function buildRumors(data) {
       id: "woodsman_friend",
       cat: "시기 한정",
       icon: "🪓",
-      title: "팔크리스 호숫가 숲의 쓰러진 벌목꾼",
-      region: "팔크리스 북쪽 · 레이크뷰 언덕 숲길",
-      timing: falkreathHouse ? "레이크뷰 집터 분양 이후" : "팔크리스 집터 구매 전 (Lv.9 편지 주의)",
+      title: `${L.falkreath} 호숫가 숲의 쓰러진 벌목꾼`,
+      region: `${L.falkreath} 북쪽 · ${L.lakeview} 인근 숲길`,
+      timing: falkreathHouse ? `${L.lakeview} 분양 이후` : `${L.falkreath} 집터 구매 전 (Lv.9 편지 주의)`,
       status,
       text: status === "missed"
         ? (fem
-            ? "팔크리스 호숫가 언덕에 새 저택 터를 닦으면서, 숲속 나무 밑에 잠들어 있던 옛 벌목꾼의 흔적과 도끼는 말끔히 치워져 버렸어."
-            : "레이크뷰 저택 부지가 조성되면서, 언덕 아래 숲길에 남아 있던 쓰러진 벌목꾼과 그의 고유한 도끼도 함께 정리되었다.")
+            ? `${L.falkreath} 호숫가 언덕에 새 저택 터를 닦으면서, 숲속 나무 밑에 잠들어 있던 옛 벌목꾼의 흔적과 도끼는 말끔히 치워져 버렸어.`
+            : `${L.lakeview} 부지가 조성되면서, 언덕 아래 숲길에 남아 있던 쓰러진 벌목꾼과 그의 고유한 도끼도 함께 정리되었다.`)
         : (fem
-            ? "팔크리스 호수 위쪽 숲길에 나무에 깔린 벌목꾼이랑 독특한 이름의 양손 도끼('벌목꾼의 친구')가 남아 있다는 소문이 있어! 영주한테서 저택 부지를 사들이면 그 자리가 싹 정리된다니까, 집터 계약 전에 슬쩍 찾아가 볼까?"
-            : "팔크리스 호수 너머 숲길에 쓰러진 벌목꾼과 '벌목꾼의 친구'라 불리는 고유한 도끼가 방치되어 있다고 한다. 9레벨 이후 영주의 편지를 받아 집터를 매입하면 해당 현장이 사라지니 그 전에 확인해 두는 편이 좋다.")
+            ? `${L.falkreath} 호수 위쪽 숲길에 나무에 깔린 벌목꾼이랑 독특한 이름의 양손 도끼('벌목꾼의 친구')가 남아 있다는 소문이 있어! 영주한테서 저택 부지를 사들이면 그 자리가 싹 정리된다니까, 집터 계약 전에 슬쩍 찾아가 볼까?`
+            : `${L.falkreath} 호수 너머 숲길에 쓰러진 벌목꾼과 '벌목꾼의 친구'라 불리는 고유한 도끼가 방치되어 있다고 한다. 9레벨 이후 영주의 편지를 받아 집터를 매입하면 해당 현장이 사라지니 그 전에 확인해 두는 편이 좋다.`)
     });
   }
 
@@ -2800,17 +3164,17 @@ function buildRumors(data) {
       id: "cicero_cart",
       cat: "분기 주의",
       icon: "🎡",
-      title: "로레이우스 농장 앞, 바퀴 부러진 기묘한 마차",
-      region: "화이트런 북쪽 길목 · 로레이우스 농장",
+      title: `${L.loreiusFarm} 앞, 바퀴 부러진 기묘한 마차`,
+      region: `${L.whiterun} 북쪽 길목 · ${L.loreiusFarm}`,
       timing: (dbJoined || dbDestroyed) ? "암살단 분기 이후" : "다크 브라더후드 입단 전 한정",
       status,
       text: status === "missed"
         ? (fem
-            ? "화이트런 북쪽 길목에 멈춰 있던 기묘한 광대의 마차는 어느새 밤의 어둠 속으로 떠나 버린 뒤야."
-            : "로레이우스 농장 앞에 서 있던 바퀴 부러진 마차는 이미 자취를 감추었다. 어둠의 형제단과 얽히기 전에만 마주할 수 있는 인연이었다.")
+            ? `${L.whiterun} 북쪽 길목에 멈춰 있던 기묘한 광대의 마차는 어느새 밤의 어둠 속으로 떠나 버린 뒤야.`
+            : `${L.loreiusFarm} 앞에 서 있던 바퀴 부러진 마차는 이미 자취를 감추었다. 어둠의 형제단과 얽히기 전에만 마주할 수 있는 인연이었다.`)
         : (fem
-            ? "화이트런 북쪽 로레이우스 농장 길목에 웬 유별난 광대가 부러진 마차 바퀴를 붙잡고 쩔쩔매고 있대! 어둠의 암살단 소문에 발을 들이면 금세 사라져 버린다니, 지나가는 길에 무슨 사연인지 들어보는 것도 재밌겠다~"
-            : "화이트런 북쪽 로레이우스 농장 앞 길목에 고장 난 마차를 세워 둔 기묘한 여행자가 머물고 있다고 한다. 다크 브라더후드와 얽히기 전에만 마주할 수 있는 일이니 북쪽으로 향할 때 눈여겨볼 만하다.")
+            ? `${L.whiterun} 북쪽 ${L.loreiusFarm} 길목에 웬 유별난 광대가 부러진 마차 바퀴를 붙잡고 쩔쩔매고 있대! 어둠의 암살단 소문에 발을 들이면 금세 사라져 버린다니, 지나가는 길에 무슨 사연인지 들어보는 것도 재밌겠다~`
+            : `${L.whiterun} 북쪽 ${L.loreiusFarm} 앞 길목에 고장 난 마차를 세워 둔 기묘한 여행자가 머물고 있다고 한다. 다크 브라더후드와 얽히기 전에만 마주할 수 있는 일이니 북쪽으로 향할 때 눈여겨볼 만하다.`)
     });
   }
 
@@ -2824,13 +3188,13 @@ function buildRumors(data) {
       id: "narfi_sister",
       cat: "분기 주의",
       icon: "🌊",
-      title: "아이바스테드 강가의 애타는 기다림",
-      region: "아이바스테드 다리 건너 폐가",
+      title: `${L.ivarstead} 강가의 애타는 기다림`,
+      region: `${L.ivarstead} 다리 건너 폐가`,
       timing: narfiDone ? "사연 해결 완료" : (dbJoined ? "암살단 의뢰 수주 전 지금 확인!" : "다크 브라더후드 계약 전 추천"),
       status,
       text: fem
-        ? "7천 계단 아래 아이바스테드 강가에 사라진 누나를 하염없이 기다리는 '나르피'라는 청년이 있대. 어둠의 계약에 이름이 오르기 전에 먼저 찾아가서 따뜻한 도움을 건네주면 어떨까?"
-        : "아이바스테드 다리 건너 폐가에는 돌아오지 않는 누나를 기다리는 나르피가 홀로 지내고 있다. 다크 브라더후드의 계약이 닿기 전에 먼저 그의 사연을 들어 두는 편이 후회가 덜할 것이다."
+        ? `7천 계단 아래 ${L.ivarstead} 강가에 사라진 누나를 하염없이 기다리는 '${L.narfi}'라는 청년이 있대. 어둠의 계약에 이름이 오르기 전에 먼저 찾아가서 따뜻한 도움을 건네주면 어떨까?`
+        : `${L.ivarstead} 다리 건너 폐가에는 돌아오지 않는 누나를 기다리는 ${withJosa(L.narfi, "이/가")} 홀로 지내고 있다. 다크 브라더후드의 계약이 닿기 전에 먼저 그의 사연을 들어 두는 편이 후회가 덜할 것이다.`
     });
   }
 
@@ -2844,21 +3208,21 @@ function buildRumors(data) {
       id: "spiced_wine",
       cat: "분기 주의",
       icon: "🍷",
-      title: "솔리튜드 시장의 향긋한 향신료 와인",
-      region: "솔리튜드 시장 · 이벳 산",
-      timing: spicedWineDone ? "거래 완료" : (dbWeddingDone ? "결혼식 사변 이후" : "솔리튜드 결혼식 이전 한정"),
+      title: `${L.solitude} 시장의 향긋한 향신료 와인`,
+      region: `${L.solitude} 시장 · ${L.evette}`,
+      timing: spicedWineDone ? "거래 완료" : (dbWeddingDone ? "결혼식 사변 이후" : `${L.solitude} 결혼식 이전 한정`),
       status,
       text: status === "missed"
         ? (fem
-            ? "솔리튜드 성채를 뒤흔든 비극적인 결혼식 이후, 항구 창고에 묶여 있던 향신료 와인 거래는 끝내 성사되지 못하고 말았어."
-            : "솔리튜드 결혼식 사변 이후 동제국 회사와의 향신료 와인 거래 길도 막혀 버렸다.")
+            ? `${L.solitude} 성채를 뒤흔든 비극적인 결혼식 이후, 항구 창고에 묶여 있던 향신료 와인 거래는 끝내 성사되지 못하고 말았어.`
+            : `${L.solitude} 결혼식 사변 이후 동제국 회사와의 향신료 와인 거래 길도 막혀 버렸다.`)
         : (fem
-            ? "솔리튜드 시장의 상인 이벳 산이 동제국 회사 창고에 묶인 향신료 와인 때문에 애를 태우고 있대! 도시가 큰 소동에 휘말리기 전에 부탁을 들어주면 향긋한 보답을 받을 수 있을지도 몰라~"
-            : "솔리튜드 시장의 이벳 산이 항구 창고의 향신료 와인 통관 문제로 도움을 구하고 있다. 솔리튜드에서 큰 사변이 벌어지기 전에 미리 해결해 두어야 할 의뢰다.")
+            ? `${L.solitude} 시장의 상인 ${withJosa(L.evette, "이/가")} 동제국 회사 창고에 묶인 향신료 와인 때문에 애를 태우고 있대! 도시가 큰 소동에 휘말리기 전에 부탁을 들어주면 향긋한 보답을 받을 수 있을지도 몰라~`
+            : `${L.solitude} 시장의 ${withJosa(L.evette, "이/가")} 항구 창고의 향신료 와인 통관 문제로 도움을 구하고 있다. ${L.solitude}에서 큰 사변이 벌어지기 전에 미리 해결해 두어야 할 의뢰다.`)
     });
   }
 
-  // 9) 윈드헬름 '얼음 위의 피' (DB 닐신 계약 전)
+  // 9) 윈드헬름 '얼음 위의 피' (DB 닐신 생사 기준)
   {
     let status = "watch";
     if (bloodOnIceDone) status = "done";
@@ -2868,13 +3232,13 @@ function buildRumors(data) {
       id: "blood_on_ice",
       cat: "분기 주의",
       icon: "❄",
-      title: "윈드헬름 묘지의 차가운 속삭임",
-      region: "윈드헬름 · 묘지 및 흐예림",
+      title: `${L.windhelm} 묘지의 차가운 속삭임`,
+      region: `${L.windhelm} · 묘지 및 ${L.hjerim}`,
       timing: bloodOnIceDone ? "사건 종결" : "다크 브라더후드 후반 계약 전 추천",
       status,
       text: fem
-        ? "윈드헬름 밤거리엔 묘지 주변을 맴도는 서늘한 살인마 소문이 파다하대. 섀터쉴드 가문에 불행이 겹치면 사건의 실마리도, 흐예림 저택 열쇠도 영영 꼬여 버릴 수 있으니 일찍 파헤쳐 두는 게 안전해!"
-        : "윈드헬름 묘지 일대에서 연쇄 사건이 일어나 도시 전체가 얼어붙어 있다. 섀터쉴드 가문에 또 다른 비극이 닥치면 사건 조사와 흐예림 매입이 꼬일 수 있으므로 서둘러 매듭짓는 편이 좋다."
+        ? `${L.windhelm} 밤거리엔 묘지 주변을 맴도는 서늘한 살인마 소문이 파다하대. 섀터쉴드 가문에 불행이 겹치면 사건의 실마리도, ${L.hjerim} 저택 열쇠도 영영 꼬여 버릴 수 있으니 일찍 파헤쳐 두는 게 안전해!`
+        : `${L.windhelm} 묘지 일대에서 연쇄 사건이 일어나 도시 전체가 얼어붙어 있다. 섀터쉴드 가문에 또 다른 비극이 닥치면 사건 조사와 ${L.hjerim} 매입이 꼬일 수 있으므로 서둘러 매듭짓는 편이 좋다.`
     });
   }
 
@@ -2887,13 +3251,13 @@ function buildRumors(data) {
       id: "thalmor_embassy",
       cat: "분기 주의",
       icon: "🥂",
-      title: "탈모어 대사관의 연회와 탈출 동굴",
-      region: "솔리튜드 북서쪽 · 탈모어 대사관",
+      title: `${L.thalmorEmbassy}의 연회와 탈출 동굴`,
+      region: `${L.solitude} 북서쪽 · ${L.thalmorEmbassy}`,
       timing: mq201Done ? "잠입 완료" : (mq201Active ? "지금 진행 중 · 놓침 주의!" : "메인 '외교적 면책' 진행 시"),
       status,
       text: fem
-        ? "탈모어 대사관 연회장에 잠입할 기회가 오면, 안에서 도와주는 말본을 꼭 지켜 주고 탈출하는 얼음 동굴 구석구석도 꼼꼼히 살펴봐야 해! 한 번 나오면 다시 못 들어가는데 반짝이는 보석이랑 후속 인연이 걸려 있거든~"
-        : "탈모어 대사관에 잠입하게 된다면 내부 조력자 말본의 생존을 챙기고, 탈출로인 암취 동굴의 구석까지 샅샅이 살피고 나와야 한다. 그날의 선택에 따라 후속 의뢰와 귀한 수집품의 행방이 갈린다."
+        ? `${L.thalmorEmbassy} 연회장에 잠입할 기회가 오면, 안에서 도와주는 ${withJosa(L.malborn, "을/를")} 꼭 지켜 주고 탈출하는 얼음 동굴 구석구석도 꼼꼼히 살펴봐야 해! 한 번 나오면 다시 못 들어가는데 반짝이는 보석이랑 후속 인연이 걸려 있거든~`
+        : `${L.thalmorEmbassy}에 잠입하게 된다면 내부 조력자 ${L.malborn}의 생존을 챙기고, 탈출로인 암취 동굴의 구석까지 샅샅이 살피고 나와야 한다. 그날의 선택에 따라 후속 의뢰와 귀한 수집품의 행방이 갈린다.`
     });
   }
 
@@ -2908,7 +3272,7 @@ function buildRumors(data) {
       cat: "분기 주의",
       icon: "☾",
       title: "오블리비언 군주들의 시험과 네 번의 갈림길",
-      region: "팔크리스 · 던스타 · 마르카스",
+      region: `${L.falkreath} · ${L.dawnstar} · ${L.markarth}`,
       timing: daedricDone >= 15 ? "15종 수집 완료" : (daedricMissed.length > 0 ? `유물 놓침 (${daedricMissed.join(", ")})` : `현재 ${daedricDone}/15 · 선택 분기 주의`),
       status,
       text: status === "missed"
@@ -2916,8 +3280,8 @@ function buildRumors(data) {
             ? `오블리비언의 시험 중 일부 갈림길(${daedricMissed.join(", ")})에서 유물 대신 다른 길을 택했네. 15종을 전부 모으려면 그 선택 전의 기록을 되돌아봐야 해.`
             : `데이드릭 프린스의 시험 중 일부(${daedricMissed.join(", ")})에서 유물과 어긋나는 선택을 내렸다. 15종 완수를 원한다면 해당 분기 이전의 기록이 필요하다.`)
         : (fem
-            ? "데이드릭 프린스들의 시험 중엔 자비나 다른 무기를 고르면 유물을 영영 못 받게 되는 네 군데 함정이 있대! 팔크리스의 말하는 개, 던스타의 박물관과 악몽, 마르카스 망자의 전당에선 결정하기 전에 한 번 더 신중히 생각해 보자~"
-            : "오블리비언 군주들의 시련 가운데 네 곳(바르바스, 신화 여명회 박물관, 망자의 전당, 던스타의 악몽)은 선택에 따라 유물이 영구히 사라진다. 15종의 유물을 모두 거두고자 한다면 결단의 순간에 신중해야 한다.")
+            ? `데이드릭 프린스들의 시험 중엔 자비나 다른 무기를 고르면 유물을 영영 못 받게 되는 네 군데 함정이 있대! ${L.falkreath}의 말하는 개(${L.barbas}), ${L.dawnstar}의 박물관과 악몽, ${L.markarth} 망자의 전당에선 결정하기 전에 한 번 더 신중히 생각해 보자~`
+            : `오블리비언 군주들의 시련 가운데 네 곳(${L.barbas}, 신화 여명회 박물관, 망자의 전당, ${L.dawnstar}의 악몽)은 선택에 따라 유물이 영구히 사라진다. 15종의 유물을 모두 거두고자 한다면 결단의 순간에 신중해야 한다.`)
     });
   }
 
@@ -2931,12 +3295,12 @@ function buildRumors(data) {
       cat: "분기 주의",
       icon: "⚑",
       title: "내전의 향방과 7천 계단의 휴전 회담",
-      region: "솔리튜드 · 윈드헬름 · 하이 흐로스가",
+      region: `${L.solitude} · ${L.windhelm} · ${L.highHrothgar}`,
       timing: cwFinaleDone ? "내전 종결됨" : "내전 마무리 전 확인",
       status,
       text: fem
-        ? "내전을 너무 일찍 끝내 버리면 하이 흐로스가 정상에서 열리는 역사적인 휴전 회담('끝없는 계절')을 못 보고 지나치게 돼! 반대로 회담에서 요새를 넘겨주면 '전쟁 영웅' 도전을 놓칠 수 있으니 균형을 잘 맞춰 보자~"
-        : "내전을 먼저 종결하면 하이 흐로스가의 휴전 회담이 생략되고, 반대로 회담에서 주요 요새를 전투 없이 양도하면 전쟁 영웅의 공적을 놓칠 수 있다. 두 서사의 순서를 미리 그려 두고 움직이는 편이 좋다."
+        ? `내전을 너무 일찍 끝내 버리면 ${L.highHrothgar} 정상에서 열리는 역사적인 휴전 회담('끝없는 계절')을 못 보고 지나치게 돼! 반대로 회담에서 요새를 넘겨주면 '전쟁 영웅' 도전을 놓칠 수 있으니 균형을 잘 맞춰 보자~`
+        : `내전을 먼저 종결하면 ${L.highHrothgar}의 휴전 회담이 생략되고, 반대로 회담에서 주요 요새를 전투 없이 양도하면 전쟁 영웅의 공적을 놓칠 수 있다. 두 서사의 순서를 미리 그려 두고 움직이는 편이 좋다.`
     });
   }
 
@@ -2949,13 +3313,13 @@ function buildRumors(data) {
       id: "skuldafn_point_of_no_return",
       cat: "시기 한정",
       icon: "🐉",
-      title: "두 번은 밟을 수 없는 고대 신전, 스쿨다픈",
-      region: "동쪽 산맥 너머 · 스쿨다픈",
+      title: `두 번은 밟을 수 없는 고대 신전, ${L.skuldafn}`,
+      region: `동쪽 산맥 너머 · ${L.skuldafn}`,
       timing: mq305Done ? "소븐가드 원정 완료" : (mq301Started ? "원정 직전 · 출격 전 점검!" : "메인 최종장 진입 시"),
       status,
       text: fem
-        ? "용의 등에 올라타 스쿨다픈으로 날아가면 한 번 돌아온 뒤엔 다시는 발을 들일 수 없대! 차원문을 넘기 전에 용 사제 나크린의 가면이랑 숨겨진 보물들을 빼먹지 않았는지 배낭을 꼭 확인하자!"
-        : "동쪽 산맥 깊은 곳의 스쿨다픈은 오직 한 번만 밟을 수 있는 땅이다. 차원문에 발을 들이기 전에 용 사제의 가면(나크린)과 유적의 유물을 하나도 남기지 않고 챙겼는지 반드시 점검해야 한다."
+        ? `용의 등에 올라타 ${withJosa(L.skuldafn, "으로/로")} 날아가면 한 번 돌아온 뒤엔 다시는 발을 들일 수 없대! 차원문을 넘기 전에 용 사제 ${L.nahkriin}의 가면이랑 숨겨진 보물들을 빼먹지 않았는지 배낭을 꼭 확인하자!`
+        : `동쪽 산맥 깊은 곳의 ${withJosa(L.skuldafn, "은/는")} 오직 한 번만 밟을 수 있는 땅이다. 차원문에 발을 들이기 전에 용 사제의 가면(${L.nahkriin})과 유적의 유물을 하나도 남기지 않고 챙겼는지 반드시 점검해야 한다.`
     });
   }
 
@@ -2965,13 +3329,13 @@ function buildRumors(data) {
       id: "lotd_early_relics",
       cat: "모드 여정",
       icon: "🏛",
-      title: "솔리튜드 박물관 오리엔의 당부",
-      region: "솔리튜드 · 드래곤본 박물관",
+      title: `${L.solitude} 박물관 ${L.auryen}의 당부`,
+      region: `${L.solitude} · 드래곤본 박물관`,
       timing: `현재 전시 ${lotdCur}점 · 초반 유물 주의`,
       status: lotdCur === 0 ? "urgent" : "watch",
       text: fem
-        ? "솔리튜드 박물관 관장님이 스카이림 곳곳의 독특한 이름의 무기나 장신구, 낡은 책들은 상점에 휙 팔아넘기지 말고 꼭 박물관으로 가져와 달라고 신신당부했어! 한 번 팔면 다시 못 구하는 보물들이 꽤 많대~"
-        : "솔리튜드 박물관의 오리엔은 고유한 이름이 붙은 장비와 희귀 서적을 상인에게 처분하기 전에 반드시 박물관 전시 가능 여부를 확인하라고 조언한다. 초반에 지나친 유물은 다시 얻기 어려운 경우가 많다."
+        ? `${L.solitude} 박물관의 ${L.auryen} 관장님이 스카이림 곳곳의 독특한 이름의 무기나 장신구, 낡은 책들은 상점에 휙 팔아넘기지 말고 꼭 박물관으로 가져와 달라고 신신당부했어! 한 번 팔면 다시 못 구하는 보물들이 꽤 많대~`
+        : `${L.solitude} 박물관의 ${withJosa(L.auryen, "은/는")} 고유한 이름이 붙은 장비와 희귀 서적을 상인에게 처분하기 전에 반드시 박물관 전시 가능 여부를 확인하라고 조언한다. 초반에 지나친 유물은 다시 얻기 어려운 경우가 많다.`
     });
   }
 
@@ -2984,13 +3348,13 @@ function buildRumors(data) {
       id: "vigilant_altano",
       cat: "모드 여정",
       icon: "⚖",
-      title: "던스타 여관 구석에 앉은 경계자 알타노",
-      region: "던스타 · 바람봉우리 여관",
+      title: `${L.dawnstar} 여관 구석에 앉은 경계자 ${L.altano}`,
+      region: `${L.dawnstar} · 바람봉우리 여관`,
       timing: vigilantStarted ? "어둠의 시련 진행 중" : (level >= 15 ? "Lv.15↑ · 원정 준비 권장" : "후반 대형 여정 · Lv.15↑ 권장"),
       status,
       text: fem
-        ? "던스타 여관에 묵직한 갑옷을 입은 경계자 알타노가 누군가를 기다리고 있대. 아주 길고 험난한 어둠의 시련이 시작된다니까, 장비랑 물약을 든든히 챙긴 뒤에 말을 걸어 보는 게 좋겠어!"
-        : "던스타 여관 한쪽에서 스텐다르의 경계자 알타노가 실력 있는 모험가를 찾고 있다. 한 번 발을 들이면 길고 무거운 시련이 이어지므로, 충분한 준비를 마친 뒤 찾아가는 편이 현명하다."
+        ? `${L.dawnstar} 여관에 묵직한 갑옷을 입은 경계자 ${withJosa(L.altano, "이/가")} 누군가를 기다리고 있대. 아주 길고 험난한 어둠의 시련이 시작된다니까, 장비랑 물약을 든든히 챙긴 뒤에 말을 걸어 보는 게 좋겠어!`
+        : `${L.dawnstar} 여관 한쪽에서 스텐다르의 경계자 ${withJosa(L.altano, "이/가")} 실력 있는 모험가를 찾고 있다. 한 번 발을 들이면 길고 무거운 시련이 이어지므로, 충분한 준비를 마친 뒤 찾아가는 편이 현명하다.`
     });
   }
 
@@ -3215,17 +3579,18 @@ joinedFactions: [
 /* =========================================================================
    7. DLL 원본 JSON / 제미나이 JSON 정규화 (미설치 모드·DLC 자동 분기 포함)
    ========================================================================= */
-function pickFactionComment(meta, isJoined, rank, collection) {
+function pickFactionComment(meta, isJoined, rank, collection, data) {
+  const resolveLine = (v) => (typeof v === "function" ? v(data) : v);
   if (collection && collection.total > 0) {
-    if (collection.current >= 500) return meta.high;
-    if (collection.current >= 50) return meta.mid;
-    if (collection.current > 0) return meta.early;
-    return isJoined ? meta.early : meta.unjoined;
+    if (collection.current >= 500) return resolveLine(meta.high);
+    if (collection.current >= 50) return resolveLine(meta.mid);
+    if (collection.current > 0) return resolveLine(meta.early);
+    return resolveLine(isJoined ? meta.early : meta.unjoined);
   }
-  if (!isJoined) return meta.unjoined;
-  if (rank >= 5) return meta.high;
-  if (rank >= 2) return meta.mid;
-  return meta.early;
+  if (!isJoined) return resolveLine(meta.unjoined);
+  if (rank >= 5) return resolveLine(meta.high);
+  if (rank >= 2) return resolveLine(meta.mid);
+  return resolveLine(meta.early);
 }
 
 function normalizeJournalData(raw) {
@@ -3234,7 +3599,7 @@ function normalizeJournalData(raw) {
   const level = data.character?.level ?? 1;
   const topSkills = data.character?.topSkills || Object.entries(data.skills || {})
     .sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
-  const epithetAuto = getEpithetInfo(topSkills);
+  const epithetAuto = getEpithetInfo(topSkills, data);
 
   data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`;
   data.dayLabel = data.dayLabel || "제 1일차";
@@ -3389,8 +3754,8 @@ function normalizeJournalData(raw) {
         badge: isActive ? (meta.key.includes("박물관") ? "gold" : meta.key.includes("망각") ? "plum" : "green") : "muted",
         icon: meta.icon,
         collection,
-        comment: clampText(pickFactionComment(meta, Boolean(matched), matched?.rank ?? 0, collection), 74),
-        speaker: meta.defaultSpeaker
+        comment: clampText(pickFactionComment(meta, Boolean(matched), matched?.rank ?? 0, collection, data), 74),
+        speaker: resolveFactionSpeaker(meta, data)
       });
     }
 
@@ -3847,12 +4212,12 @@ function buildAllSpreads(data) {
 
   const adoptedDisplay = `${(js.adoptedChildren ?? 0)}명`;
 
-  // 주택 현황 칩
+  // 주택 현황 칩 (localizedNames 자동 연동)
   const vanillaHouseChips = VANILLA_DLC_HOUSES.map(h =>
-    buildHouseChip(`${h.hold}·${h.name}`, data.housing?.vanilla?.[h.id])
+    buildHouseChip(`${locName(data, h.holdLocKey, h.hold)}·${locName(data, h.locKey, h.name)}`, data.housing?.vanilla?.[h.id])
   ).join("");
   const ccHouseChips = CC_HOUSES.map(h =>
-    buildHouseChip(h.name, data.housing?.cc?.[h.id])
+    buildHouseChip(locName(data, h.locKey, h.name), data.housing?.cc?.[h.id])
   ).join("");
 
   const allHouseVals = [
