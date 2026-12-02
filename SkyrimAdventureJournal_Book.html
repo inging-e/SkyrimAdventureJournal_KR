@@ -3,11 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>스카이림 모험 일기장 — 책자 v2.3</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" crossorigin="anonymous"
-      href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=Song+Myung&display=swap" />
+<title>스카이림 모험 일기장 — 책자 v2.4</title>
 
 <style>
   :root {
@@ -162,12 +158,12 @@
   }
 
   .bookmark-tabs {
-    width: calc(100% - 64px);
+    width: calc(100% - 48px);
     display: flex;
     align-items: flex-end;
     justify-content: flex-start;
-    gap: 5px;
-    padding-left: 16px;
+    gap: 4px;
+    padding-left: 12px;
     margin-bottom: -2px;
     z-index: 5;
   }
@@ -179,11 +175,12 @@
     border: 1px solid #6b5031;
     border-bottom: none;
     border-radius: 8px 8px 0 0;
-    padding: 7px 13px 6px;
+    padding: 6.5px 10.5px 5.5px;
     font-family: var(--font-sans);
-    font-size: 12px;
+    font-size: 11.4px;
     font-weight: 700;
     line-height: 1.2;
+    white-space: nowrap;
     cursor: pointer;
     transition: background 0.15s, color 0.15s;
   }
@@ -690,8 +687,8 @@
     box-shadow: 0 0 6px rgba(175, 42, 42, 0.5);
   }
   /* 보유 주택 패널 (바닐라 5 + 하스파이어 3 + 드래곤본 1 + CC 8) */
-  /* 수정 코드 */
   .housing-box {
+    margin-top: auto;
     background: rgba(252, 247, 236, 0.8);
     border: 1px solid rgba(154, 124, 82, 0.44);
     border-radius: 6px;
@@ -699,7 +696,6 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    margin-bottom: 7px;
     flex-shrink: 0;
   }
   .housing-box-head {
@@ -769,7 +765,7 @@
   }
 
   .epithet-lore-box {
-    margin-top: auto;
+    margin-bottom: 7px;
     background: rgba(252, 246, 233, 0.84);
     border: 1px solid rgba(168, 134, 88, 0.45);
     border-left: 4px solid var(--accent-crimson);
@@ -778,6 +774,7 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
+    flex-shrink: 0;
   }
   .epithet-lore-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .epithet-lore-title { font-family: var(--font-title); font-size: 14.5px; color: var(--accent-crimson); line-height: 1.25; }
@@ -1042,6 +1039,81 @@
     border-color: #7c2424;
     color: #fff2db;
   }
+
+  /* ================= 들리는 소문 (놓치기 쉬운 시기·분기 서정 가이드) ================= */
+  .rumor-list { display: flex; flex-direction: column; gap: 7px; flex: 1; }
+
+  .rumor-card {
+    background: rgba(252, 247, 236, 0.85);
+    border: 1px solid rgba(154, 124, 82, 0.44);
+    border-left: 3.5px solid #8c6a3b;
+    border-radius: 6px;
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3.5px;
+  }
+  .rumor-card.urgent {
+    background: rgba(255, 244, 234, 0.94);
+    border-color: rgba(176, 72, 58, 0.65);
+    border-left: 4px solid #a62b2b;
+    box-shadow: 0 2px 6px rgba(139, 38, 38, 0.12);
+  }
+  .rumor-card.watch {
+    background: rgba(253, 248, 236, 0.88);
+    border-left-color: #b6842c;
+  }
+  .rumor-card.upcoming {
+    background: rgba(242, 237, 226, 0.78);
+    border-left-color: #5b7285;
+  }
+  .rumor-card.done {
+    background: rgba(239, 243, 232, 0.82);
+    border-color: rgba(128, 158, 118, 0.55);
+    border-left-color: #3f7339;
+  }
+  .rumor-card.missed {
+    background: rgba(232, 224, 210, 0.58);
+    border: 1px dashed rgba(146, 124, 96, 0.52);
+    border-left: 3.5px dashed #8c7a65;
+    opacity: 0.86;
+  }
+
+  .rumor-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .rumor-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .rumor-icon {
+    display: inline-block; width: 19px; height: 19px; border-radius: 50%;
+    background: #3d2c1e; color: #f2daaa; text-align: center;
+    font-size: 10px; line-height: 19px; flex-shrink: 0;
+  }
+  .rumor-card.urgent .rumor-icon { background: #8f2323; color: #fff0e6; }
+  .rumor-card.done .rumor-icon { background: #366332; color: #eef7eb; }
+  .rumor-card.missed .rumor-icon { background: #7b6b59; color: #efe7dc; }
+
+  .rumor-title {
+    font-family: var(--font-sans); font-size: 11.8px; font-weight: 700; color: var(--ink-main);
+    line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .rumor-meta-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); line-height: 1.2;
+  }
+  .rumor-region { font-weight: 700; color: var(--ink-sub); }
+  .rumor-timing { color: var(--accent-crimson); font-weight: 700; white-space: nowrap; }
+  .rumor-card.done .rumor-timing { color: #2f5c2c; }
+  .rumor-card.missed .rumor-timing { color: #7c6b58; }
+
+  .rumor-body {
+    font-family: var(--font-serif);
+    font-size: 11.4px;
+    color: var(--ink-main);
+    line-height: 1.44;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .rumor-card.missed .rumor-body { color: var(--ink-sub); }
 
   /* ================= 5장~: 전설의 도전 (페이지당 6칸 컴팩트 + 실패 사유 + 수동 토글) ================= */
   .ach-list { display: flex; flex-direction: column; gap: 7px; flex: 1; }
@@ -1579,7 +1651,7 @@
 <!-- 상단 툴바 -->
 <div class="top-toolbar">
   <div class="toolbar-group">
-    <span class="toolbar-title">📖 스카이림 모험 일기장 v2.3</span>
+    <span class="toolbar-title">📖 스카이림 모험 일기장 v2.4</span>
     <label class="btn" title="DLL이 생성한 *_journal_data.json 또는 제미나이 JSON 불러오기">
       📂 JSON 불러오기
       <input type="file" id="jsonFileInput" accept=".json,.txt" style="display:none" />
@@ -2404,12 +2476,18 @@ function buildAllAchievements(data) {
 
     // 2) 공통 원시 데이터와 자동 매핑
     if (def.id === "oblivion_walker") {
-      current = Math.max(current, ap.daedricDone ?? data.adventures?.daedric?.totalCompleted ?? 0);
-      if (current >= 15) done = true;
-      if (!done && daedricMissed.length > 0) {
+      const rawDaedric = (typeof ap.daedricDone === "number")
+        ? ap.daedricDone
+        : (data.adventures?.daedric?.totalCompleted ?? 0);
+      current = Math.max(current, rawDaedric);
+      if (daedricMissed.length > 0 && current < 15) {
+        done = false;
         failed = true;
         const reasons = daedricMissed.map(code => DAEDRIC_FAIL_REASONS[code] || `${code}의 선택에서 유물을 놓쳤다.`);
         failReason = `${reasons.join(" ")} 15종을 모두 모으려면 해당 선택 이전의 세이브로 되돌아가야 한다.`;
+      } else if (current >= 15) {
+        done = true;
+        failed = false;
       } else if (!done && daedricHints.length > 0) {
         displayHint = `${def.hint} (남은 기운: ${daedricHints.slice(0, 2).join(", ")})`;
       }
@@ -2538,18 +2616,401 @@ function buildAllAchievements(data) {
   return built;
 }
 
+
 /* =========================================================================
-   6. 샘플 데이터 (v2.3 전체 기능 시연용)
+   5B. 들리는 소문 엔진 (레벨·진행 시기 한정 & 분기 소실 방지 서정 가이드)
+       - 현재 레벨과 rumorFlags(DLC·모드·퀘스트 상태)로 긴급도 우선순위 자동 정렬
+       - 성별 어조 분기(여성: 발랄·살짝 깜찍 / 남성: 진중·묵직)
+       - 미설치 모드 관련 소문은 자동 숨김(타 통팩·개인 구축 범용 호환)
+   ========================================================================= */
+function buildRumors(data) {
+  const fem = isFemaleChar(data);
+  const level = Number(data.character?.level) || 1;
+  const dlc = data.installedDlc || { dawnguard: true, hearthfire: true, dragonborn: true };
+  const mods = data.installedMods || {};
+  const rf = data.rumorFlags || {};
+  const st = data.achievementStates || {};
+  const ap = data.achievementProgress || {};
+  const chron = Array.isArray(data.chronicle) ? data.chronicle : [];
+
+  const hasVisitedLoc = (kwList) => chron.some(c =>
+    c.kind === "location" && kwList.some(k => String(c.title || "").includes(k))
+  );
+
+  const mq101Done = Boolean(rf.mq101Done ?? st.unbound?.done);
+  const mq103Done = Boolean(rf.mq103Done ?? st.bleak_falls?.done);
+  const mq105Done = Boolean(rf.mq105Done ?? st.way_of_voice?.done);
+  const mq201Done = Boolean(rf.mq201Done ?? st.diplomatic_immunity?.done);
+  const mq201Active = Boolean(rf.mq201Active);
+  const mq301Started = Boolean(rf.mq301Started ?? st.the_fallen?.done);
+  const mq305Done = Boolean(rf.mq305Done ?? st.dragonslayer?.done);
+
+  const dgStarted = Boolean(rf.dawnguardStarted ?? st.dg_awakening?.done);
+  const hallVisited = Boolean(rf.hallOfVigilantVisited || hasVisitedLoc(["경계병의 회관", "경계자의 회관", "Hall of the Vigilant"]));
+  const falkreathHouse = data.housing?.vanilla?.falkreath === true;
+  const dbJoined = Boolean(rf.dbJoined ?? st.with_friends?.done);
+  const dbDestroyed = Boolean(rf.dbDestroyed ?? ap.darkBrotherhoodDestroyed);
+  const dbWeddingDone = Boolean(rf.dbWeddingDone ?? st.bound_until_death?.done);
+  const dbNilsineDead = Boolean(rf.dbNilsineDead);
+  const cwFinaleDone = Boolean(rf.cwFinaleDone ?? st.hero_of_skyrim?.done);
+  const truceDone = Boolean(rf.truceDone);
+  const da05Started = Boolean(rf.da05Started);
+  const bloatedVisited = Boolean(rf.bloatedGrottoVisited || hasVisitedLoc(["부풀어 오른 자의 동굴", "부푼 자의 동굴", "Bloated Man"]));
+  const ciceroDone = Boolean(rf.ciceroCartDone);
+  const narfiDone = Boolean(rf.narfiQuestDone);
+  const spicedWineDone = Boolean(rf.spicedWineDone);
+  const bloodOnIceDone = Boolean(rf.bloodOnIceDone);
+  const daedricDone = Number(ap.daedricDone ?? data.adventures?.daedric?.totalCompleted ?? 0);
+  const daedricMissed = Array.isArray(ap.daedricMissed) ? ap.daedricMissed : [];
+  const lotdCur = Number(data.collections?.lotd?.current ?? 0);
+  const vigilantStarted = Boolean(rf.vigilantStarted);
+
+  const rumors = [];
+
+  // 1) 경계병의 회관 (던가드 — Lv.10 도달·던가드 시작 전 소실)
+  if (dlc.dawnguard !== false) {
+    let status = "watch";
+    let timing = "Lv.10 이전 추천";
+    if (dgStarted) {
+      status = hallVisited ? "done" : "missed";
+      timing = hallVisited ? "온전한 모습 확인함" : "불길에 휩싸인 뒤";
+    } else if (hallVisited) {
+      status = "done";
+      timing = "온전한 회관 방문 완료";
+    } else if (level >= 6) {
+      status = "urgent";
+      timing = level >= 10 ? "던가드 발동 직전 · 매우 임박!" : `현재 Lv.${level} · Lv.10 이전 방문!`;
+    }
+    rumors.push({
+      id: "hall_of_vigilant",
+      cat: "시기 한정",
+      icon: "🕯",
+      title: "경계병의 회관에 드리운 그림자",
+      region: "던스타 남쪽 설원 (페일 영지)",
+      timing,
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "던스타 남쪽 경계병의 회관은 결국 밤의 습격을 피하지 못하고 잿더미가 되어 버렸대… 한 발만 더 빨랐더라면 따스한 불빛이 켜진 회관을 볼 수 있었을 텐데."
+            : "던스타 남쪽 경계병의 회관은 결국 어둠의 습격을 받아 무너져 내렸다. 불타기 전 회관의 모습은 이제 지나간 기억으로만 남게 되었다.")
+        : (fem
+            ? "요즘 들어 던스타 남쪽 경계병의 회관 근처에 못 보던 수상한 그림자들이 자꾸 어른거린대. 더 늦기 전에 불빛이 따스한 지금 한 번 회관을 방문해 보는 것도 좋을 것 같아~"
+            : "최근 던스타 남쪽 경계병의 회관 인근에 불길한 그림자가 맴돈다는 이야기가 들린다. 큰 화가 닥치기 전에 회관이 온전한 지금 한 번 들러 두는 편이 좋겠다.")
+    });
+  }
+
+  // 2) 대체 시작(Alternate Perspective) 설치 시: 헬겐 사변 이전 방문
+  if (mods.alternatePerspective) {
+    let status = mq101Done ? "done" : "urgent";
+    rumors.push({
+      id: "ap_helgen_intact",
+      cat: "모드 여정",
+      icon: "🏰",
+      title: "폭풍 전야의 평화로운 성채, 헬겐",
+      region: "남쪽 산길 · 헬겐 성채",
+      timing: mq101Done ? "운명의 불길 이후" : "메인 서사 시작 전 한정",
+      status: mq101Done ? "done" : (level <= 15 ? "urgent" : "watch"),
+      text: mq101Done
+        ? (fem
+            ? "평화로웠던 헬겐의 여관 불빛은 이제 검은 날개의 기억과 함께 역사의 한 페이지로 넘어갔어."
+            : "한때 고요하던 헬겐의 풍경은 검은 용의 포효와 함께 거대한 서사의 서막으로 바뀌었다.")
+        : (fem
+            ? "지금 헬겐은 아직 여관 불빛이 포근하게 켜진 평화로운 성채 마을이래! 하늘에 거대한 운명이 내려앉기 전에 마을 골목이랑 사람들 이야기를 미리 구경해 보는 건 어때?"
+            : "헬겐은 아직 전란의 불길이 닿지 않은 온전한 성채 마을로 남아 있다. 운명의 서사가 본격적으로 열리기 전에 마을의 본래 모습을 눈에 담아 두는 것도 값진 기록이 될 것이다.")
+    });
+  }
+
+  // 3) 드래곤스리치의 빛바랜 고서 (황량한 폭포 무덤 반납 전 한정)
+  {
+    let status = "watch";
+    if (mq103Done) status = "missed";
+    else if (level >= 1) status = "urgent";
+    rumors.push({
+      id: "dragonsreach_book",
+      cat: "시기 한정",
+      icon: "📕",
+      title: "드래곤스리치 마법사의 책상 위 희귀 서적",
+      region: "화이트런 · 드래곤스리치",
+      timing: mq103Done ? "드래곤스톤 반납 이후" : "드래곤스톤 반납 전 한정",
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "드래곤스톤 연구로 성채가 발칵 뒤집힌 뒤로, 파렌가르 책상 위에 놓여 있던 낡은 영지 기록서는 어느새 서고 깊숙이 치워져 버린 모양이야."
+            : "드래곤스톤이 전해진 이후 성채의 책상이 정리되며, 궁정 마법사 곁에 놓여 있던 희귀 기록서는 더 이상 눈에 띄지 않게 되었다.")
+        : (fem
+            ? "화이트런 드래곤스리치 궁정 마법사 방에 스카이림에서도 좀처럼 보기 힘든 희귀한 서적('영주 갸룬드의 영지')이 놓여 있대! 드래곤스톤 때문에 성채가 바빠지기 전에 살짝 들러서 읽어 두면 좋겠지?"
+            : "화이트런 드래곤스리치 궁정 마법사의 작업대 인근에 희귀한 옛 기록서가 놓여 있다는 소문이다. 드래곤스톤 건으로 성채가 분주해지기 전에 한 번 살펴두는 편이 좋겠다.")
+    });
+  }
+
+  // 4) 부풀어 오른 자의 동굴 & 볼라의 맹세검 (데이드릭 DA05 시작 전)
+  {
+    let status = "watch";
+    if (bloatedVisited && !da05Started) status = "done";
+    else if (da05Started) status = bloatedVisited ? "done" : "missed";
+    else if (level >= 4 && level <= 22) status = "urgent";
+    rumors.push({
+      id: "bloated_mans_grotto",
+      cat: "시기 한정",
+      icon: "⚔",
+      title: "부풀어 오른 자의 동굴과 잊힌 칼날의 맹세",
+      region: "화이트런 서남쪽 · 부풀어 오른 자의 동굴",
+      timing: da05Started ? "붉은 달의 사냥 이후" : "팔크리스 감옥 사연(달빛 아래) 이전",
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "붉은 달빛의 사냥이 동굴을 뒤덮으면서, 탈로스 성소 앞에 남겨져 있던 옛 블레이드 검사의 검과 쪽지는 자취를 감춰 버렸대."
+            : "사냥의 군주가 동굴의 풍경을 뒤바꾸어 놓았다. 성소 앞에 잠들어 있던 옛 블레이드 검사의 유품은 이제 되찾기 어려워졌다.")
+        : (fem
+            ? "화이트런 서남쪽 '부풀어 오른 자의 동굴' 깊은 곳 탈로스 성소에 옛 블레이드 검사가 남긴 특별한 검과 쪽지가 잠들어 있대! 팔크리스 감옥의 늑대 사연에 휘말리면 동굴 풍경이 싹 바뀐다니까, 그 전에 먼저 들러보자!"
+            : "화이트런 서남쪽 '부풀어 오른 자의 동굴'에는 옛 블레이드 검사가 남긴 고유한 검과 기록이 잠들어 있다고 전해진다. 팔크리스의 붉은 달 사냥이 시작되면 동굴의 모습 자체가 영구히 바뀌므로 그 전에 답사해 두어야 한다.")
+    });
+  }
+
+  // 5) 팔크리스 숲속의 벌목꾼의 친구 (하스파이어 팔크리스 집터 구매 전)
+  if (dlc.hearthfire !== false) {
+    let status = "watch";
+    if (falkreathHouse) status = "missed";
+    else if (level >= 7 && level <= 15) status = "urgent";
+    rumors.push({
+      id: "woodsman_friend",
+      cat: "시기 한정",
+      icon: "🪓",
+      title: "팔크리스 호숫가 숲의 쓰러진 벌목꾼",
+      region: "팔크리스 북쪽 · 레이크뷰 언덕 숲길",
+      timing: falkreathHouse ? "레이크뷰 집터 분양 이후" : "팔크리스 집터 구매 전 (Lv.9 편지 주의)",
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "팔크리스 호숫가 언덕에 새 저택 터를 닦으면서, 숲속 나무 밑에 잠들어 있던 옛 벌목꾼의 흔적과 도끼는 말끔히 치워져 버렸어."
+            : "레이크뷰 저택 부지가 조성되면서, 언덕 아래 숲길에 남아 있던 쓰러진 벌목꾼과 그의 고유한 도끼도 함께 정리되었다.")
+        : (fem
+            ? "팔크리스 호수 위쪽 숲길에 나무에 깔린 벌목꾼이랑 독특한 이름의 양손 도끼('벌목꾼의 친구')가 남아 있다는 소문이 있어! 영주한테서 저택 부지를 사들이면 그 자리가 싹 정리된다니까, 집터 계약 전에 슬쩍 찾아가 볼까?"
+            : "팔크리스 호수 너머 숲길에 쓰러진 벌목꾼과 '벌목꾼의 친구'라 불리는 고유한 도끼가 방치되어 있다고 한다. 9레벨 이후 영주의 편지를 받아 집터를 매입하면 해당 현장이 사라지니 그 전에 확인해 두는 편이 좋다.")
+    });
+  }
+
+  // 6) 로레이우스 농장 앞 고장 난 마차 (시세로 — 다크 브라더후드 입단 전)
+  {
+    let status = "watch";
+    if (ciceroDone) status = "done";
+    else if (dbJoined || dbDestroyed) status = "missed";
+    else if (level >= 3 && level <= 18) status = "urgent";
+    rumors.push({
+      id: "cicero_cart",
+      cat: "분기 주의",
+      icon: "🎡",
+      title: "로레이우스 농장 앞, 바퀴 부러진 기묘한 마차",
+      region: "화이트런 북쪽 길목 · 로레이우스 농장",
+      timing: (dbJoined || dbDestroyed) ? "암살단 분기 이후" : "다크 브라더후드 입단 전 한정",
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "화이트런 북쪽 길목에 멈춰 있던 기묘한 광대의 마차는 어느새 밤의 어둠 속으로 떠나 버린 뒤야."
+            : "로레이우스 농장 앞에 서 있던 바퀴 부러진 마차는 이미 자취를 감추었다. 어둠의 형제단과 얽히기 전에만 마주할 수 있는 인연이었다.")
+        : (fem
+            ? "화이트런 북쪽 로레이우스 농장 길목에 웬 유별난 광대가 부러진 마차 바퀴를 붙잡고 쩔쩔매고 있대! 어둠의 암살단 소문에 발을 들이면 금세 사라져 버린다니, 지나가는 길에 무슨 사연인지 들어보는 것도 재밌겠다~"
+            : "화이트런 북쪽 로레이우스 농장 앞 길목에 고장 난 마차를 세워 둔 기묘한 여행자가 머물고 있다고 한다. 다크 브라더후드와 얽히기 전에만 마주할 수 있는 일이니 북쪽으로 향할 때 눈여겨볼 만하다.")
+    });
+  }
+
+  // 7) 아이바스테드 다리 아래 나르피의 사연 (DB 계약 전)
+  {
+    let status = "watch";
+    if (narfiDone) status = "done";
+    else if (dbJoined) status = "urgent";
+    else if (level >= 5 && level <= 20) status = "watch";
+    rumors.push({
+      id: "narfi_sister",
+      cat: "분기 주의",
+      icon: "🌊",
+      title: "아이바스테드 강가의 애타는 기다림",
+      region: "아이바스테드 다리 건너 폐가",
+      timing: narfiDone ? "사연 해결 완료" : (dbJoined ? "암살단 의뢰 수주 전 지금 확인!" : "다크 브라더후드 계약 전 추천"),
+      status,
+      text: fem
+        ? "7천 계단 아래 아이바스테드 강가에 사라진 누나를 하염없이 기다리는 '나르피'라는 청년이 있대. 어둠의 계약에 이름이 오르기 전에 먼저 찾아가서 따뜻한 도움을 건네주면 어떨까?"
+        : "아이바스테드 다리 건너 폐가에는 돌아오지 않는 누나를 기다리는 나르피가 홀로 지내고 있다. 다크 브라더후드의 계약이 닿기 전에 먼저 그의 사연을 들어 두는 편이 후회가 덜할 것이다."
+    });
+  }
+
+  // 8) 솔리튜드 항구 향신료 와인 (DB 결혼식 전)
+  {
+    let status = "watch";
+    if (spicedWineDone) status = "done";
+    else if (dbWeddingDone) status = "missed";
+    else if (dbJoined) status = "urgent";
+    rumors.push({
+      id: "spiced_wine",
+      cat: "분기 주의",
+      icon: "🍷",
+      title: "솔리튜드 시장의 향긋한 향신료 와인",
+      region: "솔리튜드 시장 · 이벳 산",
+      timing: spicedWineDone ? "거래 완료" : (dbWeddingDone ? "결혼식 사변 이후" : "솔리튜드 결혼식 이전 한정"),
+      status,
+      text: status === "missed"
+        ? (fem
+            ? "솔리튜드 성채를 뒤흔든 비극적인 결혼식 이후, 항구 창고에 묶여 있던 향신료 와인 거래는 끝내 성사되지 못하고 말았어."
+            : "솔리튜드 결혼식 사변 이후 동제국 회사와의 향신료 와인 거래 길도 막혀 버렸다.")
+        : (fem
+            ? "솔리튜드 시장의 상인 이벳 산이 동제국 회사 창고에 묶인 향신료 와인 때문에 애를 태우고 있대! 도시가 큰 소동에 휘말리기 전에 부탁을 들어주면 향긋한 보답을 받을 수 있을지도 몰라~"
+            : "솔리튜드 시장의 이벳 산이 항구 창고의 향신료 와인 통관 문제로 도움을 구하고 있다. 솔리튜드에서 큰 사변이 벌어지기 전에 미리 해결해 두어야 할 의뢰다.")
+    });
+  }
+
+  // 9) 윈드헬름 '얼음 위의 피' (DB 닐신 계약 전)
+  {
+    let status = "watch";
+    if (bloodOnIceDone) status = "done";
+    else if (dbNilsineDead) status = "missed";
+    else if (dbJoined || level >= 12) status = "urgent";
+    rumors.push({
+      id: "blood_on_ice",
+      cat: "분기 주의",
+      icon: "❄",
+      title: "윈드헬름 묘지의 차가운 속삭임",
+      region: "윈드헬름 · 묘지 및 흐예림",
+      timing: bloodOnIceDone ? "사건 종결" : "다크 브라더후드 후반 계약 전 추천",
+      status,
+      text: fem
+        ? "윈드헬름 밤거리엔 묘지 주변을 맴도는 서늘한 살인마 소문이 파다하대. 섀터쉴드 가문에 불행이 겹치면 사건의 실마리도, 흐예림 저택 열쇠도 영영 꼬여 버릴 수 있으니 일찍 파헤쳐 두는 게 안전해!"
+        : "윈드헬름 묘지 일대에서 연쇄 사건이 일어나 도시 전체가 얼어붙어 있다. 섀터쉴드 가문에 또 다른 비극이 닥치면 사건 조사와 흐예림 매입이 꼬일 수 있으므로 서둘러 매듭짓는 편이 좋다."
+    });
+  }
+
+  // 10) 탈모어 대사관 연회장의 숨겨진 길 (외교적 면책)
+  {
+    let status = "upcoming";
+    if (mq201Done) status = "done";
+    else if (mq201Active || mq105Done) status = "urgent";
+    rumors.push({
+      id: "thalmor_embassy",
+      cat: "분기 주의",
+      icon: "🥂",
+      title: "탈모어 대사관의 연회와 탈출 동굴",
+      region: "솔리튜드 북서쪽 · 탈모어 대사관",
+      timing: mq201Done ? "잠입 완료" : (mq201Active ? "지금 진행 중 · 놓침 주의!" : "메인 '외교적 면책' 진행 시"),
+      status,
+      text: fem
+        ? "탈모어 대사관 연회장에 잠입할 기회가 오면, 안에서 도와주는 말본을 꼭 지켜 주고 탈출하는 얼음 동굴 구석구석도 꼼꼼히 살펴봐야 해! 한 번 나오면 다시 못 들어가는데 반짝이는 보석이랑 후속 인연이 걸려 있거든~"
+        : "탈모어 대사관에 잠입하게 된다면 내부 조력자 말본의 생존을 챙기고, 탈출로인 암취 동굴의 구석까지 샅샅이 살피고 나와야 한다. 그날의 선택에 따라 후속 의뢰와 귀한 수집품의 행방이 갈린다."
+    });
+  }
+
+  // 11) 데이드릭 유물 4대 분기 주의 (오블리비언의 보행자)
+  {
+    let status = "upcoming";
+    if (daedricDone >= 15) status = "done";
+    else if (daedricMissed.length > 0) status = "missed";
+    else if (level >= 10 && level <= 35) status = "watch";
+    rumors.push({
+      id: "daedric_choices",
+      cat: "분기 주의",
+      icon: "☾",
+      title: "오블리비언 군주들의 시험과 네 번의 갈림길",
+      region: "팔크리스 · 던스타 · 마르카스",
+      timing: daedricDone >= 15 ? "15종 수집 완료" : (daedricMissed.length > 0 ? `유물 놓침 (${daedricMissed.join(", ")})` : `현재 ${daedricDone}/15 · 선택 분기 주의`),
+      status,
+      text: status === "missed"
+        ? (fem
+            ? `오블리비언의 시험 중 일부 갈림길(${daedricMissed.join(", ")})에서 유물 대신 다른 길을 택했네. 15종을 전부 모으려면 그 선택 전의 기록을 되돌아봐야 해.`
+            : `데이드릭 프린스의 시험 중 일부(${daedricMissed.join(", ")})에서 유물과 어긋나는 선택을 내렸다. 15종 완수를 원한다면 해당 분기 이전의 기록이 필요하다.`)
+        : (fem
+            ? "데이드릭 프린스들의 시험 중엔 자비나 다른 무기를 고르면 유물을 영영 못 받게 되는 네 군데 함정이 있대! 팔크리스의 말하는 개, 던스타의 박물관과 악몽, 마르카스 망자의 전당에선 결정하기 전에 한 번 더 신중히 생각해 보자~"
+            : "오블리비언 군주들의 시련 가운데 네 곳(바르바스, 신화 여명회 박물관, 망자의 전당, 던스타의 악몽)은 선택에 따라 유물이 영구히 사라진다. 15종의 유물을 모두 거두고자 한다면 결단의 순간에 신중해야 한다.")
+    });
+  }
+
+  // 12) 내전과 하이 흐로스가 평화 협정
+  {
+    let status = "upcoming";
+    if (cwFinaleDone) status = truceDone ? "done" : "missed";
+    else if (mq201Done || level >= 20) status = "watch";
+    rumors.push({
+      id: "civil_war_truce",
+      cat: "분기 주의",
+      icon: "⚑",
+      title: "내전의 향방과 7천 계단의 휴전 회담",
+      region: "솔리튜드 · 윈드헬름 · 하이 흐로스가",
+      timing: cwFinaleDone ? "내전 종결됨" : "내전 마무리 전 확인",
+      status,
+      text: fem
+        ? "내전을 너무 일찍 끝내 버리면 하이 흐로스가 정상에서 열리는 역사적인 휴전 회담('끝없는 계절')을 못 보고 지나치게 돼! 반대로 회담에서 요새를 넘겨주면 '전쟁 영웅' 도전을 놓칠 수 있으니 균형을 잘 맞춰 보자~"
+        : "내전을 먼저 종결하면 하이 흐로스가의 휴전 회담이 생략되고, 반대로 회담에서 주요 요새를 전투 없이 양도하면 전쟁 영웅의 공적을 놓칠 수 있다. 두 서사의 순서를 미리 그려 두고 움직이는 편이 좋다."
+    });
+  }
+
+  // 13) 스쿨다픈 1회성 신전 (메인 막바지)
+  {
+    let status = "upcoming";
+    if (mq305Done) status = "done";
+    else if (mq301Started) status = "urgent";
+    rumors.push({
+      id: "skuldafn_point_of_no_return",
+      cat: "시기 한정",
+      icon: "🐉",
+      title: "두 번은 밟을 수 없는 고대 신전, 스쿨다픈",
+      region: "동쪽 산맥 너머 · 스쿨다픈",
+      timing: mq305Done ? "소븐가드 원정 완료" : (mq301Started ? "원정 직전 · 출격 전 점검!" : "메인 최종장 진입 시"),
+      status,
+      text: fem
+        ? "용의 등에 올라타 스쿨다픈으로 날아가면 한 번 돌아온 뒤엔 다시는 발을 들일 수 없대! 차원문을 넘기 전에 용 사제 나크린의 가면이랑 숨겨진 보물들을 빼먹지 않았는지 배낭을 꼭 확인하자!"
+        : "동쪽 산맥 깊은 곳의 스쿨다픈은 오직 한 번만 밟을 수 있는 땅이다. 차원문에 발을 들이기 전에 용 사제의 가면(나크린)과 유적의 유물을 하나도 남기지 않고 챙겼는지 반드시 점검해야 한다."
+    });
+  }
+
+  // 14) [모드 자동 감지] 드래곤본 박물관 초기 유물 보존 조언
+  if (mods.lotd && lotdCur < 80) {
+    rumors.push({
+      id: "lotd_early_relics",
+      cat: "모드 여정",
+      icon: "🏛",
+      title: "솔리튜드 박물관 오리엔의 당부",
+      region: "솔리튜드 · 드래곤본 박물관",
+      timing: `현재 전시 ${lotdCur}점 · 초반 유물 주의`,
+      status: lotdCur === 0 ? "urgent" : "watch",
+      text: fem
+        ? "솔리튜드 박물관 관장님이 스카이림 곳곳의 독특한 이름의 무기나 장신구, 낡은 책들은 상점에 휙 팔아넘기지 말고 꼭 박물관으로 가져와 달라고 신신당부했어! 한 번 팔면 다시 못 구하는 보물들이 꽤 많대~"
+        : "솔리튜드 박물관의 오리엔은 고유한 이름이 붙은 장비와 희귀 서적을 상인에게 처분하기 전에 반드시 박물관 전시 가능 여부를 확인하라고 조언한다. 초반에 지나친 유물은 다시 얻기 어려운 경우가 많다."
+    });
+  }
+
+  // 15) [모드 자동 감지] Vigilant (던스타 여관의 알타노)
+  if (mods.vigilant) {
+    let status = "upcoming";
+    if (vigilantStarted) status = "done";
+    else if (level >= 15 && level <= 35) status = "watch";
+    rumors.push({
+      id: "vigilant_altano",
+      cat: "모드 여정",
+      icon: "⚖",
+      title: "던스타 여관 구석에 앉은 경계자 알타노",
+      region: "던스타 · 바람봉우리 여관",
+      timing: vigilantStarted ? "어둠의 시련 진행 중" : (level >= 15 ? "Lv.15↑ · 원정 준비 권장" : "후반 대형 여정 · Lv.15↑ 권장"),
+      status,
+      text: fem
+        ? "던스타 여관에 묵직한 갑옷을 입은 경계자 알타노가 누군가를 기다리고 있대. 아주 길고 험난한 어둠의 시련이 시작된다니까, 장비랑 물약을 든든히 챙긴 뒤에 말을 걸어 보는 게 좋겠어!"
+        : "던스타 여관 한쪽에서 스텐다르의 경계자 알타노가 실력 있는 모험가를 찾고 있다. 한 번 발을 들이면 길고 무거운 시련이 이어지므로, 충분한 준비를 마친 뒤 찾아가는 편이 현명하다."
+    });
+  }
+
+  const orderWeight = { urgent: 0, watch: 1, upcoming: 2, done: 3, missed: 4 };
+  rumors.sort((a, b) => (orderWeight[a.status] ?? 9) - (orderWeight[b.status] ?? 9));
+  return rumors;
+}
+
+/* =========================================================================
+   6. 샘플 데이터 (v2.4 전체 기능 시연용)
    ========================================================================= */
 const SAMPLE_DATA = {
-  version: "2.1.0",
+  version: "2.2.1",
   journalTitle: "아리의 스카이림 여행기",
   dayLabel: "제 18일차",
   gameDate: "4E 201년 9월 난로불의 달 3일",
   waxDate: "4E 201",
   installedDlc: { dawnguard: true, hearthfire: true, dragonborn: true },
   installedMods: {
-    lotd: true, hof: true, advGuild: true, vigilant: true,
+    lotd: true, hof: true, advGuild: true, vigilant: true, alternatePerspective: true,
     cc_tundra: true, cc_shadowfoot: true, cc_hendraheim: true, cc_myrwatch: true,
     cc_goldenhills: true, cc_bloodchill: false, cc_gallows: false, cc_nchuanthumz: false
   },
@@ -2707,6 +3168,30 @@ joinedFactions: [
     daedric_influence: { done: true },
     hf_proud_parent: { done: true },
     hf_landowner: { done: true }
+  },
+  rumorFlags: {
+    mq101Done: true,
+    mq103Done: true,
+    mq105Done: true,
+    mq201Done: false,
+    mq201Active: false,
+    mq301Started: false,
+    mq305Done: false,
+    dawnguardStarted: false,
+    hallOfVigilantVisited: false,
+    dbJoined: false,
+    dbDestroyed: false,
+    dbWeddingDone: false,
+    dbNilsineDead: false,
+    cwFinaleDone: false,
+    truceDone: false,
+    da05Started: false,
+    bloatedGrottoVisited: false,
+    ciceroCartDone: false,
+    narfiQuestDone: false,
+    spicedWineDone: false,
+    bloodOnIceDone: false,
+    vigilantStarted: false
   },
   chronicle: [
     { kind: "milestone", gameDate: "4E 201년 8월 17일", title: "스카이림 모험 일기장 첫 페이지", detail: "새로운 여정의 시작", tag: "start" },
@@ -2956,9 +3441,10 @@ function normalizeJournalData(raw) {
     data.location.diary = buildOfflineDiary(data);
   }
 
-  data.achievements = buildAllAchievements(data);
-  data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locName);
   data.chronicle = Array.isArray(data.chronicle) ? data.chronicle : [];
+  data.achievements = buildAllAchievements(data);
+  data.rumors = buildRumors(data);
+  data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locName);
   return data;
 }
 
@@ -2971,6 +3457,7 @@ let spreads = [];
 let sectionIndex = {};
 let activeSpreadIdx = 0;
 
+let rumorFilter = "all";     // all | active | 시기 한정 | 분기 주의 | 모드 여정 | ended
 let achFilter = "all";       // all | active | done | 본편 | 던가드 | 하스파이어 | 드래곤본
 let chronCategory = "all";   // all | location | adventure
 let chronSort = "latest";    // latest | oldest
@@ -2986,6 +3473,9 @@ let isRealIngame = false;
 })();
 
 function getActivePortraitUrl() {
+  if (isRealIngame && currentData?.character?.portraitBase64) {
+    return currentData.character.portraitBase64;
+  }
   return customPortraitUrl || currentData?.character?.portraitBase64 || "";
 }
 
@@ -3145,6 +3635,33 @@ function buildAdvCardHtml(title, bucket, headClass, maxActiveShown) {
           <div><div class="adv-mini-label">이번 여정 완료</div>${done}</div>
         </div>
       </div>
+    </div>`;
+}
+
+function buildRumorCardHtml(r) {
+  let badgeCls = "badge-muted";
+  let badgeTxt = "들리는 소문";
+  if (r.status === "urgent") { badgeCls = "badge-crimson"; badgeTxt = "🔥 지금 추천"; }
+  else if (r.status === "watch") { badgeCls = "badge-gold"; badgeTxt = "👂 들리는 소문"; }
+  else if (r.status === "upcoming") { badgeCls = "badge-blue"; badgeTxt = "⏳ 다가올 소문"; }
+  else if (r.status === "done") { badgeCls = "badge-green"; badgeTxt = "✓ 확인함"; }
+  else if (r.status === "missed") { badgeCls = "badge-warn"; badgeTxt = "⌛ 지나간 소문"; }
+
+  return `
+    <div class="rumor-card ${esc(r.status)}">
+      <div class="rumor-head">
+        <div class="rumor-title-wrap">
+          <span class="rumor-icon">${esc(r.icon || "✦")}</span>
+          <span class="rumor-title" title="${esc(r.title)}">${esc(r.title)}</span>
+          <span class="ach-cat-tag">${esc(r.cat)}</span>
+        </div>
+        <span class="badge ${badgeCls}">${badgeTxt}</span>
+      </div>
+      <div class="rumor-meta-row">
+        <span class="rumor-region">📍 ${esc(r.region)}</span>
+        <span class="rumor-timing">${esc(r.timing)}</span>
+      </div>
+      <div class="rumor-body" title="${esc(r.text)}">${esc(r.text)}</div>
     </div>`;
 }
 
@@ -3434,6 +3951,14 @@ function buildAllSpreads(data) {
       </div>
       <div class="skills-grid">${skillsHtml}</div>
 
+      <div class="epithet-lore-box">
+        <div class="epithet-lore-head">
+          <div class="epithet-lore-title">✦ ${esc(data.character.title)}</div>
+          <span class="epithet-lore-tag">이명 해설</span>
+        </div>
+        <div class="epithet-lore-body">${esc(data.character.titleDesc)}</div>
+      </div>
+
       <div class="housing-box">
         <div class="housing-box-head">
           <span>🏠 영지별 보유 주택 (본편 · DLC · CC)</span>
@@ -3443,14 +3968,6 @@ function buildAllSpreads(data) {
         <div class="housing-grid">${vanillaHouseChips}</div>
         <div class="housing-sublabel">크리에이션 클럽 (CC 주택)</div>
         <div class="housing-grid cc-grid">${ccHouseChips}</div>
-      </div>
-
-      <div class="epithet-lore-box">
-        <div class="epithet-lore-head">
-          <div class="epithet-lore-title">✦ ${esc(data.character.title)}</div>
-          <span class="epithet-lore-tag">이명 해설</span>
-        </div>
-        <div class="epithet-lore-body">${esc(data.character.titleDesc)}</div>
       </div>
       <div class="page-footer-num">— ${pageNum++} —</div>
     </div>`;
@@ -3644,7 +4161,79 @@ function buildAllSpreads(data) {
     }
   }
 
-  // ---- [5+] 전설의 도전 (스카이림 공식 도전과제 75종+ · 필터 + 실패 사유 + 수동 토글) ----
+  // ---- [5+] 들리는 소문 (레벨·시기 한정 & 분기 소실 가이드 · 우선순위 자동 정렬) ----
+  sectionIndex.rumors = list.length;
+  const allRumors = data.rumors || buildRumors(data);
+  const urgentRumorCnt = allRumors.filter(r => r.status === "urgent").length;
+  const activeRumorCnt = allRumors.filter(r => r.status === "urgent" || r.status === "watch" || r.status === "upcoming").length;
+
+  const filteredRumors = allRumors.filter(r => {
+    if (rumorFilter === "all") return true;
+    if (rumorFilter === "active") return r.status === "urgent" || r.status === "watch" || r.status === "upcoming";
+    if (rumorFilter === "ended") return r.status === "done" || r.status === "missed";
+    return r.cat === rumorFilter;
+  });
+
+  const rumorFilterDefs = [
+    { key: "all", label: `전체(${allRumors.length})` },
+    { key: "active", label: `추천·진행(${activeRumorCnt})` },
+    { key: "시기 한정", label: "시기 한정" },
+    { key: "분기 주의", label: "분기 주의" },
+    { key: "모드 여정", label: "모드 여정" },
+    { key: "ended", label: "확인·지나감" }
+  ];
+  const rumorFilterBarHtml = `
+    <div class="filter-bar">
+      <div class="filter-group">
+        ${rumorFilterDefs.map(d =>
+          `<button class="filter-btn ${rumorFilter === d.key ? "active" : ""}" onclick="setRumorFilter('${d.key}')">${d.label}</button>`
+        ).join("")}
+      </div>
+    </div>`;
+
+  const perRumorPage = 5;
+  const perRumorSpread = perRumorPage * 2;
+  const rumorSpreadCount = Math.max(1, Math.ceil(filteredRumors.length / perRumorSpread));
+
+  for (let rIdx = 0; rIdx < rumorSpreadCount; rIdx++) {
+    const startIdx = rIdx * perRumorSpread;
+    const leftRumors = filteredRumors.slice(startIdx, startIdx + perRumorPage);
+    const rightRumors = filteredRumors.slice(startIdx + perRumorPage, startIdx + perRumorSpread);
+    const subTag = rumorSpreadCount > 1 ? ` (${rIdx + 1}/${rumorSpreadCount})` : "";
+
+    const rLeft = `
+      <div class="page page-left">
+        <div class="page-header-row">
+          <span class="section-pill">들리는 소문${subTag}</span>
+          <span class="badge ${urgentRumorCnt > 0 ? "badge-crimson" : "badge-gold"}">Lv.${data.character.level} 기준 · 지금 추천 ${urgentRumorCnt}건</span>
+        </div>
+        ${rumorFilterBarHtml}
+        <div class="rumor-list">
+          ${leftRumors.length > 0
+            ? leftRumors.map(buildRumorCardHtml).join("")
+            : `<div class="memo-card">선택한 조건에 해당하는 소문이 없습니다. 여관과 길목을 걷다 보면 또 새로운 이야기가 들려올 것입니다.</div>`}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    const rRight = `
+      <div class="page page-right">
+        <div class="page-header-row">
+          <span class="section-pill">들리는 소문 계속</span>
+          <span class="header-note">레벨·분기별 놓치기 쉬운 현장과 인연</span>
+        </div>
+        <div class="rumor-list">
+          ${rightRumors.length > 0
+            ? rightRumors.map(buildRumorCardHtml).join("")
+            : `<div class="faction-card notice-slot">현재 레벨과 여정 진행도에 따라 놓치기 쉬운 장소·의뢰 소문이 우선순위로 자동 정리됩니다.</div>`}
+        </div>
+        <div class="page-footer-num">— ${pageNum++} —</div>
+      </div>`;
+
+    list.push({ group: "rumors", label: `소문${subTag}`, left: rLeft, right: rRight });
+  }
+
+  // ---- [6+] 전설의 도전 (스카이림 공식 도전과제 75종+ · 필터 + 실패 사유 + 수동 토글) ----
   sectionIndex.achievements = list.length;
   const allAchs = data.achievements || [];
   const totalDoneAch = allAchs.filter(a => a.status === "done").length;
@@ -3768,7 +4357,7 @@ function buildAllSpreads(data) {
       <div class="page page-right">
         <div class="page-header-row">
           <span class="section-pill">연대기 기록 계속</span>
-          <span class="header-note">SKSE 코세이브 연동 · 무한 확장 페이지</span>
+          <span class="header-note">수주 위치·인물/독서 출처 기록 · 무한 확장</span>
         </div>
         <div class="chronicle-list">
           ${rightRows.map(buildChronicleRowHtml).join("")}
@@ -3785,6 +4374,12 @@ function buildAllSpreads(data) {
 /* =========================================================================
    12. 필터 & 책장 렌더링 · 해상도 자동 스케일링
    ========================================================================= */
+function setRumorFilter(nextFilter) {
+  rumorFilter = nextFilter;
+  rebuildBook(false);
+  jumpSpread(sectionIndex.rumors);
+}
+
 function setAchFilter(nextFilter) {
   achFilter = nextFilter;
   rebuildBook(false);
@@ -3821,11 +4416,16 @@ function renderTabs() {
   const achs = currentData.achievements || [];
   const achDone = achs.filter(a => a.status === "done").length;
 
+  const rumors = currentData.rumors || [];
+  const rumorUrgent = rumors.filter(r => r.status === "urgent").length;
+  const rumorBadge = rumorUrgent > 0 ? `🔥${rumorUrgent}` : `${rumors.length}건`;
+
   const defs = [
     { key: "profile",      title: "기본 정보", idx: sectionIndex.profile, count: null },
     { key: "factions",     title: "세력 관계", idx: sectionIndex.factions, count: `${currentData.factions.length}곳` },
     { key: "location",     title: "발견 장소", idx: sectionIndex.location, count: null },
     { key: "adventures",   title: "모험 일지", idx: sectionIndex.adventures, count: null },
+    { key: "rumors",       title: "들리는 소문", idx: sectionIndex.rumors, count: rumorBadge },
     { key: "achievements", title: "전설의 도전", idx: sectionIndex.achievements, count: `${achDone}/${achs.length}` },
     { key: "chronicle",    title: "여정의 발자취", idx: sectionIndex.chronicle, count: `${currentData.chronicle.length}건` }
   ];
@@ -4264,7 +4864,7 @@ function saveEmbeddedHtml() {
   const clone = document.documentElement.cloneNode(true);
 
   // 동적 생성 DOM 및 임시 CDN 태그 정리
-  clone.querySelectorAll('script[data-dynamic-cdn="1"]').forEach(el => el.remove());
+  clone.querySelectorAll('[data-dynamic-cdn="1"]').forEach(el => el.remove());
   const mount = clone.querySelector("#activeSpreadMount");
   if (mount) mount.innerHTML = "";
   const tabs = clone.querySelector("#bookmarkTabs");
@@ -4302,19 +4902,103 @@ function saveEmbeddedHtml() {
 }
 
 /* =========================================================================
-   16. JSON 로드 · 드래그앤드롭 · 인게임/미리보기 ESC 분리 · Prisma UI 브릿지
+   16. JSON 로드 · AI 감성 오버레이 · 드래그앤드롭 · Prisma UI 브릿지
    ========================================================================= */
-function loadJsonText(text, sourceLabel) {
+function parseJsonTextSafe(text) {
+  let cleaned = String(text || "").trim();
+  if (!cleaned) return null;
+  const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenceMatch) cleaned = fenceMatch[1].trim();
+  return JSON.parse(cleaned);
+}
+
+function applyAiOverlay(baseData, aiRaw) {
+  if (!baseData || !aiRaw || typeof aiRaw !== "object") return baseData;
+
+  if (typeof aiRaw.journalTitle === "string" && aiRaw.journalTitle.trim()) {
+    baseData.journalTitle = aiRaw.journalTitle.trim();
+  }
+  if (aiRaw.character && typeof aiRaw.character === "object") {
+    if (typeof aiRaw.character.title === "string" && aiRaw.character.title.trim()) {
+      baseData.character.title = aiRaw.character.title.trim();
+    }
+    if (typeof aiRaw.character.titleDesc === "string" && aiRaw.character.titleDesc.trim()) {
+      baseData.character.titleDesc = aiRaw.character.titleDesc.trim();
+    }
+  }
+  if (aiRaw.location && typeof aiRaw.location === "object") {
+    if (typeof aiRaw.location.note === "string" && aiRaw.location.note.trim()) {
+      baseData.location.note = aiRaw.location.note.trim();
+    }
+    if (Array.isArray(aiRaw.location.diary) && aiRaw.location.diary.length > 0) {
+      const paras = aiRaw.location.diary.map(s => String(s || "").trim()).filter(Boolean);
+      if (paras.length > 0) baseData.location.diary = paras;
+    } else if (typeof aiRaw.location.diary === "string" && aiRaw.location.diary.trim()) {
+      const paras = aiRaw.location.diary.trim().split(/\n+/).map(s => s.trim()).filter(Boolean);
+      if (paras.length > 0) baseData.location.diary = paras;
+    }
+  }
+  if (typeof aiRaw.closingNote === "string" && aiRaw.closingNote.trim()) {
+    baseData.closingNote = aiRaw.closingNote.trim();
+  }
+  if (Array.isArray(aiRaw.factions) && Array.isArray(baseData.factions)) {
+    const normKey = (s) => String(s || "").replace(/\s+/g, "").toLowerCase();
+    const aiFactionMap = new Map();
+    for (const af of aiRaw.factions) {
+      if (af && typeof af.name === "string" && af.name.trim()) {
+        aiFactionMap.set(normKey(af.name), af);
+      }
+    }
+    baseData.factions = baseData.factions.map(f => {
+      const hit = aiFactionMap.get(normKey(f.name));
+      if (!hit) return f;
+      return {
+        ...f,
+        comment: (typeof hit.comment === "string" && hit.comment.trim())
+          ? clampText(hit.comment.trim(), 78)
+          : f.comment,
+        speaker: (typeof hit.speaker === "string" && hit.speaker.trim())
+          ? hit.speaker.trim()
+          : f.speaker
+      };
+    });
+  }
+  return baseData;
+}
+
+function loadJsonText(text, sourceLabel, aiOverlayText = "") {
   try {
-    let cleaned = String(text || "").trim();
-    const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenceMatch) cleaned = fenceMatch[1].trim();
-    const parsed = JSON.parse(cleaned);
+    const parsed = parseJsonTextSafe(text);
+    if (!parsed || typeof parsed !== "object") {
+      throw new Error("유효한 JSON 객체가 아닙니다.");
+    }
     currentData = normalizeJournalData(parsed);
+
+    let aiApplied = false;
+    if (parsed.aiOverlay && typeof parsed.aiOverlay === "object") {
+      applyAiOverlay(currentData, parsed.aiOverlay);
+      aiApplied = true;
+    }
+    if (typeof aiOverlayText === "string" && aiOverlayText.trim()) {
+      try {
+        const aiObj = parseJsonTextSafe(aiOverlayText);
+        if (aiObj && typeof aiObj === "object") {
+          applyAiOverlay(currentData, aiObj);
+          aiApplied = true;
+        }
+      } catch (aiErr) {
+        console.warn("AI 감성 JSON 오버레이 파싱 무시:", aiErr);
+      }
+    }
+
     rebuildBook(false);
-    setStatus(`불러오기 완료 (${sourceLabel}) · 세력 ${currentData.factions.length}곳 / 도전과제 ${currentData.achievements.length}종 / 연대기 ${currentData.chronicle.length}건`);
+    setStatus(`불러오기 완료 (${sourceLabel}${aiApplied ? " + AI 감성" : ""}) · 세력 ${currentData.factions.length}곳 / 도전과제 ${currentData.achievements.length}종 / 연대기 ${currentData.chronicle.length}건`);
   } catch (err) {
-    alert("JSON 파일 형식을 읽지 못했습니다:\n" + err.message);
+    console.error("JSON 로드 오류:", err);
+    setStatus("JSON 로드 실패");
+    if (!isRealIngame) {
+      alert("JSON 파일 형식을 읽지 못했습니다:\n" + err.message);
+    }
   }
 }
 
@@ -4388,9 +5072,9 @@ window.addEventListener("keydown", (e) => {
     if (isRealIngame) {
       // 실제 인게임(Prisma UI)에서는 브라우저 툴바를 열지 않고 C++ 닫기 훅 호출
       if (typeof window.skyrimCloseJournal === "function") {
-        window.skyrimCloseJournal();
+        try { window.skyrimCloseJournal(""); } catch (err) { console.error(err); }
       } else if (typeof window.SkyrimJournalBridge?.onCloseRequested === "function") {
-        window.SkyrimJournalBridge.onCloseRequested();
+        try { window.SkyrimJournalBridge.onCloseRequested(); } catch (err) { console.error(err); }
       }
       return;
     }
@@ -4406,7 +5090,7 @@ window.addEventListener("keydown", (e) => {
 
 window.SkyrimJournalBridge = {
   setIngameMode: (flag) => setRealIngameMode(Boolean(flag)),
-  loadFromGameJson: (jsonString) => loadJsonText(jsonString, "InGame"),
+  loadFromGameJson: (jsonString, aiOverlayString) => loadJsonText(jsonString, "InGame", aiOverlayString || ""),
   nextPage: () => goSpread(1),
   prevPage: () => goSpread(-1),
   jumpToSection: (key) => {
@@ -4415,11 +5099,26 @@ window.SkyrimJournalBridge = {
   onCloseRequested: null
 };
 
+function loadWebFontsAsync() {
+  try {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (document.querySelector('link[data-webfont="saj"]')) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.crossOrigin = "anonymous";
+    link.dataset.dynamicCdn = "1";
+    link.dataset.webfont = "saj";
+    link.href = "https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&family=Song+Myung&display=swap";
+    document.head.appendChild(link);
+  } catch (e) { /* 오프라인/방화벽 환경 무시 */ }
+}
+
 if (new URLSearchParams(window.location.search).get("ingame") === "1") {
   setRealIngameMode(true);
 }
 
 rebuildBook(false);
+setTimeout(loadWebFontsAsync, 60);
 </script>
 </body>
 </html>
