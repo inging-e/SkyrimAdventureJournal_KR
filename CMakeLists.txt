@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     SkyrimAdventureJournal
-    VERSION 2.2.0
+    VERSION 2.2.1
     LANGUAGES CXX
 )
 
@@ -28,4 +28,4 @@ target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
 target_compile_definitions(${PROJECT_NAME} PRIVATE UNICODE _UNICODE)
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 set_source_files_properties(src/Paths.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-target_link_libraries(${PROJECT_NAME} PRIVATE Shell32 User32)
+target_link_libraries(${PROJECT_NAME} PRIVATE Shell32 User32 Ole32)
