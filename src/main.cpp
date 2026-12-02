@@ -2583,22 +2583,22 @@ namespace
             return false;
         };
 
-        bool rfMq101Done = isQuestDone("mq101");
+bool rfMq101Done = isQuestDone("mq101");
         bool rfMq103Done = isQuestDone("mq103");
         bool rfMq105Done = isQuestDone("mq105");
         bool rfMq201Done = isQuestDone("mq201");
-        bool rfMq201Active = isQuestActive("mq201");
-        bool rfMq301Started = isQuestStarted("mq301");
+        bool rfMq201Active = !rfMq201Done && isQuestStageAtLeast("mq201", 10);
+        bool rfMq301Started = isQuestStageAtLeast("mq301", 10);
         bool rfMq305Done = isQuestDone("mq305");
         bool rfDawnguardStarted = dlcDawnguard &&
-            (isQuestStarted("dlc1vq01") || isQuestStarted("dlc1vq01miscobjective") || isQuestStageAtLeast("dlc1init", 10));
+            (isQuestStageAtLeast("dlc1vq01", 10) || isQuestStageAtLeast("dlc1vq01miscobjective", 10));
         bool rfHallVisited = hasDiscoveredLocAny({ "경계병의 회관", "경계자의 회관", "hall of the vigilant" });
-        bool rfDbJoined = isQuestDone("db02") || isQuestStarted("db03");
+        bool rfDbJoined = isQuestDone("db02") || isQuestStageAtLeast("db03", 5);
         bool rfDbWeddingDone = isQuestDone("db07");
-        bool rfDbNilsineDead = isQuestDone("db04");
+        bool rfDbNilsineDead = isQuestStageAtLeast("db03", 35);
         bool rfCwFinaleDone = isQuestDone("cwfinale");
         bool rfTruceDone = isQuestDone("mq302");
-        bool rfDa05Started = isQuestStarted("da05");
+        bool rfDa05Started = isQuestStageAtLeast("da05", 50);
         bool rfBloatedVisited = hasDiscoveredLocAny({ "부풀어 오른 자의 동굴", "부푼 자의 동굴", "bloated man" });
         bool rfCiceroDone = ciceroNameDone || isQuestDone("db00") || isQuestDone("freeformloreiusfarm");
         bool rfNarfiDone = narfiNameDone || isQuestDone("freeformivarstead03");
