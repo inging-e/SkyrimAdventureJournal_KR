@@ -982,20 +982,20 @@ namespace
                 *a_outGold = std::max(0, static_cast<int>(cnt));
                 continue;
             }
-            // Vanilla 5 house key FormIDs (Skyrim.esm)
-            if (fid == 0x00093B06) { a_outHouses5[0] = true; continue; } // Whiterun Breezehome
-            if (fid == 0x00093B08) { a_outHouses5[1] = true; continue; } // Riften Honeyside
-            if (fid == 0x00093B07) { a_outHouses5[2] = true; continue; } // Markarth Vlindrel Hall
-            if (fid == 0x00093B09) { a_outHouses5[3] = true; continue; } // Windhelm Hjerim
-            if (fid == 0x00093B0A) { a_outHouses5[4] = true; continue; } // Solitude Proudspire Manor
+// Vanilla 5 house key FormIDs (Skyrim.esm)
+            if (fid == 0x00093B08) { a_outHouses5[0] = true; continue; } // Whiterun Breezehome
+            if (fid == 0x000A7B36) { a_outHouses5[1] = true; continue; } // Riften Honeyside
+            if (fid == 0x00094391) { a_outHouses5[2] = true; continue; } // Markarth Vlindrel Hall
+            if (fid == 0x00021679) { a_outHouses5[3] = true; continue; } // Windhelm Hjerim
+            if (fid == 0x000A7B37) { a_outHouses5[4] = true; continue; } // Solitude Proudspire Manor
 
             if (const char* nm = obj->GetName(); nm && nm[0] != '\0') {
                 std::string kLow = ToLowerAscii(nm);
-                if (ContainsAny(kLow, { "breezehome", "브리즈홈" })) a_outHouses5[0] = true;
-                else if (ContainsAny(kLow, { "honeyside", "허니사이드" })) a_outHouses5[1] = true;
-                else if (ContainsAny(kLow, { "vlindrel", "블린드렐" })) a_outHouses5[2] = true;
-                else if (ContainsAny(kLow, { "hjerim", "흐예림" })) a_outHouses5[3] = true;
-                else if (ContainsAny(kLow, { "proudspire", "프라우드스파이어" })) a_outHouses5[4] = true;
+                if (ContainsAny(kLow, { "breezehome", "브리즈홈", "산들바람" })) a_outHouses5[0] = true;
+                else if (ContainsAny(kLow, { "honeyside", "허니사이드", "꿀내음", "벌꿀" })) a_outHouses5[1] = true;
+                else if (ContainsAny(kLow, { "vlindrel", "블린드렐", "블린드릴" })) a_outHouses5[2] = true;
+                else if (ContainsAny(kLow, { "hjerim", "흐예림", "히에림", "흐제림" })) a_outHouses5[3] = true;
+                else if (ContainsAny(kLow, { "proudspire", "프라우드스파이어", "자랑스러운 첨탑", "당당한 첨탑" })) a_outHouses5[4] = true;
             }
         }
     }
