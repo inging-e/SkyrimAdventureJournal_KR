@@ -1,3 +1,6 @@
+<!-- =========================================================================
+     SkyrimAdventureJournal_Book.html (v2.4) [Part 1 / 6]
+     ========================================================================= -->
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -625,7 +628,6 @@
   .kpi-val.unknown { color: #8b6a3e; font-size: 10.5px; }
 
   /* ================= 1장 오른쪽: 18개 스킬 + 보유 주택(바닐라/DLC/CC) + 이명 해설 ================= */
- /* 수정 코드 */
   .skills-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -686,6 +688,7 @@
     background: linear-gradient(90deg, #a62626 0%, #e0a732 55%, #f5d882 100%);
     box-shadow: 0 0 6px rgba(175, 42, 42, 0.5);
   }
+
   /* 보유 주택 패널 (바닐라 5 + 하스파이어 3 + 드래곤본 1 + CC 8) */
   .housing-box {
     margin-top: auto;
@@ -860,7 +863,6 @@
   .faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
 
   /* ================= 3장: 새로 발견한 장소 + 탐험가 여정 일지 ================= */
-/* 수정 코드 */
   .visited-panel {
     background: rgba(252, 247, 236, 0.82);
     border: 1px solid rgba(154, 124, 82, 0.42);
@@ -899,7 +901,6 @@
   }
   .loc-chip.is-featured { background: #f3e2be; border-color: #a67c3b; font-weight: 700; }
 
-/* 수정 코드 */
   .memo-card {
     flex: 1;
     min-height: 168px;
@@ -932,19 +933,46 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-height: 0;
+    overflow: hidden;
   }
   .diary-headline {
     font-family: var(--font-title); font-size: 17.5px; color: var(--accent-crimson);
     padding-bottom: 7px; border-bottom: 1px dashed rgba(126, 100, 68, 0.38); line-height: 1.3;
+    flex-shrink: 0;
   }
   .diary-paragraphs {
     flex: 1; display: flex; flex-direction: column; gap: 10px;
     font-family: var(--font-serif); font-size: 13.2px; color: var(--ink-main); line-height: 1.76; text-indent: 0.6em;
+    min-height: 0; overflow: hidden;
+  }
+  .diary-paragraphs.has-extra {
+    gap: 7px; font-size: 12.1px; line-height: 1.56;
+  }
+  .diary-paragraphs.has-extra-2 {
+    gap: 5.5px; font-size: 11.2px; line-height: 1.46;
+  }
+  .diary-p-ebony {
+    color: #5c1919;
+    border-left: 2.5px solid #8b2626;
+    padding: 4px 8px;
+    text-indent: 0;
+    background: rgba(139, 38, 38, 0.06);
+    border-radius: 0 4px 4px 0;
+  }
+  .diary-p-fallen {
+    color: #364552;
+    border-left: 2.5px solid #5e7285;
+    padding: 4px 8px;
+    text-indent: 0;
+    background: rgba(84, 104, 122, 0.07);
+    border-radius: 0 4px 4px 0;
   }
   .diary-footer {
     margin-top: auto; padding-top: 8px; border-top: 1px dashed rgba(126, 100, 68, 0.35);
     display: flex; justify-content: space-between; align-items: center;
     font-family: var(--font-sans); font-size: 10px; color: var(--ink-muted);
+    flex-shrink: 0;
   }
 
   /* ================= 4장~: 모험 일지 (동적 증식 지원) ================= */
@@ -1188,7 +1216,7 @@
     border-radius: 4px;
   }
 
-  /* ================= 6장~: 여정의 발자취 (무한 증식 + 5종 필터 + 계층 타이포) ================= */
+  /* ================= 6장~: 여정의 발자취 (무한 증식 + 필터 + 동료 추모/흑단 강조) ================= */
   .chronicle-list { display: flex; flex-direction: column; gap: 5.5px; flex: 1; }
   .chronicle-row {
     display: flex;
@@ -1201,6 +1229,14 @@
     line-height: 1.3;
     min-width: 0;
   }
+  .chronicle-row.is-ebony {
+    background: rgba(246, 229, 225, 0.88);
+    border-color: rgba(146, 56, 50, 0.48);
+  }
+  .chronicle-row.is-fallen {
+    background: rgba(235, 240, 244, 0.86);
+    border-color: rgba(102, 122, 140, 0.44);
+  }
   .chronicle-kind {
     display: inline-block; width: 38px; text-align: center; flex-shrink: 0;
     font-family: var(--font-sans); font-size: 9.5px; font-weight: 700;
@@ -1209,12 +1245,13 @@
   .chronicle-kind.location { background: #d5e2ce; color: #264924; }
   .chronicle-kind.adventure { background: #ead3a8; color: #5f3d0b; }
   .chronicle-kind.milestone { background: #e6c6c2; color: #781f1f; }
+  .chronicle-kind.ebony { background: #591c1c; color: #f8dfd7; }
+  .chronicle-kind.fallen { background: #cbd5de; color: #26394a; }
 
   .chronicle-date {
     font-family: var(--font-sans); font-size: 9.8px; color: var(--ink-muted);
     white-space: nowrap; flex-shrink: 0;
   }
-/* 수정 코드 */
   .chronicle-row.is-accepted {
     align-items: flex-start;
     padding: 5px 9px;
@@ -1251,6 +1288,8 @@
   .chronicle-source {
     color: var(--accent-crimson); font-size: 9.8px; font-weight: 500;
   }
+/* ==================== [END OF PART 1 / 6] ==================== */
+  /* ==================== [START OF PART 2 / 6] ==================== */
   /* ================= 좌우 책 넘김 클릭 존 & 하단 네비 ================= */
   .nav-edge {
     position: absolute; top: 24px; bottom: 24px; width: 44px; z-index: 10;
@@ -1478,6 +1517,7 @@
   .poster-skill-fill { height: 100%; background: #5a4129; }
   .poster-skill-row.top .poster-skill-fill { background: #962828; }
   .poster-skill-row.over .poster-skill-fill { background: #cf921c; }
+  .poster-skill-row.master .poster-skill-fill { background: linear-gradient(90deg, #a62626 0%, #e0a732 100%); }
 
   .poster-kpi-grid {
     display: grid;
@@ -1492,7 +1532,7 @@
     text-align: center;
   }
   .poster-kpi-box .k-l { font-family: var(--font-sans); font-size: 10.5px; color: var(--ink-muted); font-weight: 700; }
-.poster-kpi-box .k-v { font-family: var(--font-sans); font-size: 14px; color: var(--ink-main); font-weight: 700; margin-top: 2px; }
+  .poster-kpi-box .k-v { font-family: var(--font-sans); font-size: 14px; color: var(--ink-main); font-weight: 700; margin-top: 2px; }
 
   /* 장비 · 전투 · 동행 (PPT 시안 기준 2열 정렬) */
   .poster-equip-grid {
@@ -1530,8 +1570,6 @@
   .poster-meta-list {
     margin-top: 16px;
     padding-top: 8px;
-    /* 점선 구분선이 필요하면 아래 줄 주석 해제 */
-    /* border-top: 1px dashed rgba(126, 100, 68, 0.25); */
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1715,7 +1753,8 @@
     <div id="posterMount"></div>
   </div>
 </div>
-
+<!-- ==================== [END OF PART 2 / 6] ==================== -->
+  <!-- ==================== [START OF PART 3 / 6] ==================== -->
 <script>
 /* =========================================================================
    0. HTML 영구 박제 초상화 슬롯 (자동 치환 마커 — 수정 금지)
@@ -1997,7 +2036,7 @@ const TOP_SKILL_EPITHETS = {
   }
 };
 
-/* 나머지 모든 18x18 스킬 조합용 서정 매트릭스 (기계적 템플릿 문구 완전 퇴출) */
+/* 나머지 모든 18x18 스킬 조합용 서정 매트릭스 */
 const SKILL_POETIC_MATRIX = {
   "한손 무기": {
     mod: "날 선 검기를 품은",
@@ -2145,14 +2184,190 @@ const SKILL_POETIC_MATRIX = {
   }
 };
 
+/* 유동 스킬캡(바닐라 100 / 언캐퍼 255 등) 연동 다중 만렙·대가 이명 엔진 */
+const SKILL_DOMAIN_MAP = {
+  "한손 무기": "combat", "양손 무기": "combat", "궁술": "combat", "방어": "combat", "중갑": "combat",
+  "경갑": "stealth", "소매치기": "stealth", "자물쇠 따기": "stealth", "은신": "stealth", "화술": "stealth",
+  "변화 마법": "magic", "소환 마법": "magic", "파괴 마법": "magic", "환영 마법": "magic", "회복 마법": "magic",
+  "제련": "craft", "연금술": "craft", "마법 부여": "craft"
+};
+
+function getEffectiveSkillCap(data) {
+  const rawCap = Number(data?.character?.skillCap);
+  if (Number.isFinite(rawCap) && rawCap >= 100) return Math.round(rawCap);
+  const vals = Object.values(data?.skills || {}).map(Number);
+  const maxVal = vals.length > 0 ? Math.max(...vals) : 100;
+  return maxVal > 100 ? Math.max(255, maxVal) : 100;
+}
+
+function getSkillMasteryInfo(data) {
+  const skillCap = getEffectiveSkillCap(data);
+  const sorted = Object.entries(data?.skills || {})
+    .map(([k, v]) => [k, Number(v) || 0])
+    .sort((a, b) => b[1] - a[1]);
+
+  let mastered100 = Array.isArray(data?.character?.mastered100Skills)
+    ? data.character.mastered100Skills.filter(Boolean)
+    : [];
+  let capped = Array.isArray(data?.character?.cappedSkills)
+    ? data.character.cappedSkills.filter(Boolean)
+    : [];
+
+  if (mastered100.length === 0 && sorted.length > 0) {
+    mastered100 = sorted.filter(([, v]) => v >= 100).map(([k]) => k);
+  }
+  if (capped.length === 0 && sorted.length > 0) {
+    capped = sorted.filter(([, v]) => v >= skillCap).map(([k]) => k);
+  }
+  return { skillCap, mastered100, capped };
+}
+
+function pickDominantDomain(skillList) {
+  const counts = { combat: 0, stealth: 0, magic: 0, craft: 0 };
+  for (const s of skillList) {
+    const dom = SKILL_DOMAIN_MAP[s];
+    if (dom) counts[dom]++;
+  }
+  const activeDomains = Object.values(counts).filter(v => v > 0).length;
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (activeDomains >= 3 && entries[0][1] - entries[1][1] <= 1) return "allround";
+  return entries[0][1] > 0 ? entries[0][0] : "allround";
+}
+
+function formatMasteredSummary(skills) {
+  if (!Array.isArray(skills) || skills.length === 0) return "";
+  if (skills.length <= 4) return skills.join("·");
+  return `${skills.slice(0, 3).join("·")} 외 ${skills.length - 3}종`;
+}
+
+function buildMultiMasteryEpithet(skills, skillCap, isTrueCap, data) {
+  const fem = isFemaleChar(data);
+  const count = skills.length;
+  const domain = pickDominantDomain(skills);
+  const listText = formatMasteredSummary(skills);
+
+  // 1) 올만렙 (18스킬 전부 상한 도달)
+  if (isTrueCap && count >= 18) {
+    return {
+      title: skillCap > 100 ? "한계 너머의 모든 이치를 완성한 절대자" : "탐리엘의 모든 길을 완성한 살아 있는 신화",
+      desc: skillCap > 100
+        ? `무구와 그림자, 비술과 공예에 이르기까지 스카이림의 열여덟 가지 기술 모두를 ${skillCap}의 절대 경지로 끌어올린 전무후무한 초월자다. 범인의 한계였던 백의 벽을 아득히 넘어선 그 발자취 앞에서 역사는 더 이상 비교할 이름을 찾지 못한다. ${fem ? "세상의 모든 기술을 통달하고도 여전히 설레는 눈빛으로 새 오솔길을 찾아 나서는 모습이 신화보다 더 눈부시다." : "모든 경지를 손안에 쥐고도 교만하지 않은 채, 묵묵히 스카이림의 새로운 시대를 써 내려가고 있다."}`
+        : `검과 방패, 그림자와 비술, 모루와 비약까지 열여덟 가지 기술 모두를 정점에 올려놓은 전설 속의 절대자다. 어떤 시련 앞에서도 해답을 스스로 빚어내는 완숙함으로 탐리엘 전역에 지워지지 않을 신화를 새겼다. ${fem ? "모든 걸 다 해내는 전설이면서도 여관 모닥불가에선 소탈하게 웃어 보여, 누구에게나 동경의 대상이 된다." : "세상의 모든 길을 걸어 본 자만이 품을 수 있는 고요한 위엄으로 스카이림의 하늘 아래 우뚝 서 있다."}`,
+      badgeLabel: skillCap > 100 ? `올만렙(${skillCap})` : "올만렙 18스킬"
+    };
+  }
+
+  // 2) 진정한 상한(만렙) 도달 3~17스킬
+  if (isTrueCap) {
+    const tierKey = count >= 12 ? "t12" : (count >= 6 ? "t6" : (count >= 4 ? "t4" : "t3"));
+    const titleTable = {
+      t3: {
+        combat: "세 갈래 무극을 완성한 설원의 패자",
+        stealth: "세 겹의 그림자를 다스리는 밤의 지배자",
+        magic: "세 원리의 비술을 통달한 고대의 대현자",
+        craft: "세 공예의 정점을 빚어낸 전설의 대장인",
+        allround: "세 가지 길의 정점에 오른 만능의 영웅"
+      },
+      t4: {
+        combat: "전장의 모든 법칙을 꿰뚫은 무신의 화신",
+        stealth: "어둠과 언변의 정점을 쥔 탐리엘의 괴도",
+        magic: "별빛과 원소를 손안에 담은 아케인의 군주",
+        craft: "신화의 무구와 비약을 창조하는 황금의 손",
+        allround: "수많은 경지를 아우르는 불세출의 대모험가"
+      },
+      t6: {
+        combat: "백전백승의 신화를 써 내려가는 전쟁의 화신",
+        stealth: "스카이림의 모든 비밀을 꿰뚫는 전설의 그림자",
+        magic: "시대의 비전을 모두 해독한 초월의 대마도사",
+        craft: "탐리엘의 역사를 새로 벼리는 시대의 대종장",
+        allround: "만능의 경지를 넘어선 탐리엘의 전설"
+      },
+      t12: {
+        combat: "만인의 위에 군림하는 살아 있는 전설의 패왕",
+        stealth: "빛과 어둠의 경계를 지배하는 시대의 전설",
+        magic: "에테리우스의 지혜에 맞닿은 초월의 현자",
+        craft: "신의 대장간에 견줄 만능의 대장인",
+        allround: "탐리엘의 거의 모든 이치를 통달한 반신의 경지"
+      }
+    };
+    const title = titleTable[tierKey][domain] || titleTable[tierKey].allround;
+    const capPhrase = skillCap > 100
+      ? `범인의 한계를 아득히 넘어선 ${skillCap}의 정점`
+      : `완전한 정점`;
+    const desc = `${withJosa(listText, "을/를")} 포함한 ${count}가지 기술을 ${capPhrase}까지 끌어올린 초월적 모험가다. 한 가지 재능에 머무르지 않고 숱한 시련 속에서 갈고닦은 다채로운 극의가 만나, 스카이림의 어떤 난관 앞에서도 흔들림 없는 해답을 열어젖힌다. ${fem ? "어마어마한 경지에 올랐는데도 여전히 반짝이는 눈으로 다음 모험을 기대하는 모습이 주변 사람들을 매번 놀라게 한다." : "수많은 분야의 정점을 밟고도 멈추지 않는 깊은 내공으로, 가는 영지마다 살아 있는 전설로 경외를 받는다."}`;
+    return {
+      title,
+      desc,
+      badgeLabel: skillCap > 100 ? `만렙(${skillCap}) ${count}스킬` : `만렙 ${count}스킬`
+    };
+  }
+
+  // 3) 언캐퍼 환경(skillCap > 100)에서 100 이상 3스킬 이상 돌파 — "100이 끝이 아닌 더 높은 길" 서사
+  const tierKey = count >= 12 ? "t12" : (count >= 6 ? "t6" : (count >= 4 ? "t4" : "t3"));
+  const overTable = {
+    t3: {
+      combat: "백의 벽을 넘어선 세 검기의 대가",
+      stealth: "백의 한계를 비웃는 그림자의 대가",
+      magic: "백의 경지를 넘어선 비술의 선구자",
+      craft: "백의 한계를 뚫고 벼려내는 장인의 선구자",
+      allround: "백의 경지를 넘어 더 높은 길을 여는 대가"
+    },
+    t4: {
+      combat: "한계를 허물며 진화하는 설원의 무인",
+      stealth: "범인의 경계를 훌쩍 넘은 밤의 대가",
+      magic: "끝없는 마력의 심연을 여는 대현자",
+      craft: "한계 너머의 걸작을 탐구하는 대장인",
+      allround: "다채로운 극의를 넘어 진화하는 대모험가"
+    },
+    t6: {
+      combat: "끝없는 정점을 향해 나아가는 전장의 대가",
+      stealth: "스카이림의 한계를 넘어선 만능의 그림자",
+      magic: "무한한 비전의 지평을 넓히는 대마도사",
+      craft: "시대의 한계를 뛰어넘는 창조의 대가",
+      allround: "수많은 백의 벽을 넘어선 초월의 개척자"
+    },
+    t12: {
+      combat: "만능의 무예를 넘어 절대 경지로 향하는 패자",
+      stealth: "온 세상의 기교를 넘어 끝을 향하는 전설",
+      magic: "모든 비술의 한계를 깨뜨리는 각성의 대현자",
+      craft: "만물의 이치를 새로 빚는 각성의 대종장",
+      allround: "열두 갈래 이상의 경지를 넘어 끝을 향하는 초월자"
+    }
+  };
+  const title = overTable[tierKey][domain] || overTable[tierKey].allround;
+  const desc = `${withJosa(listText, "을/를")} 비롯해 무려 ${count}가지 기술에서 범인의 정점이라 불리는 100의 벽을 가볍게 넘어선 대가다. 하지만 이곳은 결코 끝이 아니기에, 아직 저 멀리 놓인 ${skillCap}의 궁극을 바라보며 오늘도 거침없이 한계를 넓혀 나간다. ${fem ? "남들은 평생 한 번 닿기도 힘든 경지를 줄줄이 넘고도 '아직 더 갈 수 있어!' 하며 웃는 당찬 기세가 눈부시다." : "이미 대가의 반열에 올랐음에도 안주하지 않고 더 깊은 경지를 향해 걸음을 옮기는 묵직한 정진이 돋보인다."}`;
+  return {
+    title,
+    desc,
+    badgeLabel: `100↑ ${count}스킬`
+  };
+}
+
 function getEpithetInfo(topSkills, data) {
   const fem = isFemaleChar(data);
+  const { skillCap, mastered100, capped } = getSkillMasteryInfo(data);
+
+  // 1순위: 실제 스킬 상한(만렙) 도달 스킬 3개 이상 -> 초월 만렙 이명
+  if (capped.length >= 3) {
+    return buildMultiMasteryEpithet(capped, skillCap, true, data);
+  }
+  // 2순위: 언캐퍼(상한 > 100) 환경에서 100 이상 3개 이상 돌파 -> 백의 벽 돌파(진행형) 대가 이명
+  if (skillCap > 100 && mastered100.length >= 3) {
+    return buildMultiMasteryEpithet(mastered100, skillCap, false, data);
+  }
+
+  // 3순위: 기본 18x18 상위 2스킬 서정 이명 매트릭스
+  const defaultBadge = Array.isArray(topSkills) && topSkills.length >= 2
+    ? topSkills.slice(0, 2).join(" + ")
+    : "모험가";
+
   if (!Array.isArray(topSkills) || topSkills.length < 2) {
     return {
       title: "스카이림의 미지를 걷는 모험가",
       desc: fem
         ? "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가다. 낯선 오솔길과 반짝이는 유물 앞에서 늘 두근거리는 마음을 안고 발걸음을 옮긴다. 지나온 길목마다 생생한 추억과 새로운 이야기의 페이지가 차곡차곡 채워지고 있다."
-        : "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가다. 거친 바람 속에서도 지도의 빈칸을 차분히 채워 나가며, 마주한 모든 인연과 시련을 가죽 일기장에 남긴다. 지나온 발자취 하나하나가 머지않아 스카이림의 새로운 서사가 될 것이다."
+        : "눈보라와 고대 유적이 숨 쉬는 스카이림 전역을 누비며 잊힌 전설과 사람들의 이야기를 기록하는 모험가다. 거친 바람 속에서도 지도의 빈칸을 차분히 채워 나가며, 마주한 모든 인연과 시련을 가죽 일기장에 남긴다. 지나온 발자취 하나하나가 머지않아 스카이림의 새로운 서사가 될 것이다.",
+      badgeLabel: defaultBadge
     };
   }
   const a = topSkills[0], b = topSkills[1];
@@ -2161,7 +2376,8 @@ function getEpithetInfo(topSkills, data) {
     const endLine = fem ? (hit.endF || "") : (hit.endM || "");
     return {
       title: hit.title,
-      desc: endLine ? `${hit.desc} ${endLine}` : hit.desc
+      desc: endLine ? `${hit.desc} ${endLine}` : hit.desc,
+      badgeLabel: defaultBadge
     };
   }
   const m1 = SKILL_POETIC_MATRIX[a];
@@ -2169,12 +2385,14 @@ function getEpithetInfo(topSkills, data) {
   if (m1 && m2) {
     return {
       title: `${m2.mod} ${m1.noun}`,
-      desc: `${m1.primary} ${m2.secondary} ${fem ? m1.rumorF : m1.rumorM}`
+      desc: `${m1.primary} ${m2.secondary} ${fem ? m1.rumorF : m1.rumorM}`,
+      badgeLabel: defaultBadge
     };
   }
   return {
     title: `${withJosa(a, "와/과")} ${withJosa(b, "으로/로")} 길을 여는 모험가`,
-    desc: `뛰어난 ${a}의 감각과 ${b}의 지혜를 겸비해 미지의 유적과 시련을 돌파하는 모험가다. 낯선 땅에서도 자신만의 방식으로 활로를 열어내며, 스카이림의 오래된 역사 속에 누구보다 뚜렷한 발자취를 남긴다.`
+    desc: `뛰어난 ${a}의 감각과 ${b}의 지혜를 겸비해 미지의 유적과 시련을 돌파하는 모험가다. 낯선 땅에서도 자신만의 방식으로 활로를 열어내며, 스카이림의 오래된 역사 속에 누구보다 뚜렷한 발자취를 남긴다.`,
+    badgeLabel: defaultBadge
   };
 }
 
@@ -2280,7 +2498,8 @@ function resolveFactionSpeaker(meta, data) {
   }
   return meta.defaultSpeaker || meta.key;
 }
-
+// ==================== [END OF PART 3 / 6] ====================
+// ==================== [START OF PART 4 / 6] ====================
 /* 지형별 현장 메모 (여성: 발랄·살짝 깜찍 / 남성: 진중·묵직) */
 const TERRAIN_MEMO_TEMPLATES = {
   city: {
@@ -2515,6 +2734,51 @@ function buildOfflineDiary(data) {
   }
 
   return [p1, p2, p3];
+}
+
+/* 에보니 블레이드 동료 처치 & 일반 동료 전사 서정 문단 생성 (AI 오버레이 시에도 보존) */
+function buildCompanionDiaryParagraphs(data) {
+  const fem = isFemaleChar(data);
+  const extras = [];
+
+  const ebKills = Number(data?.ebonyBlade?.kills) || 0;
+  const ebVictims = Array.isArray(data?.ebonyBlade?.victims) ? data.ebonyBlade.victims : [];
+  if (ebKills > 0) {
+    const latest = ebVictims[ebVictims.length - 1] || {};
+    const vName = latest.name || "믿어 주던 동행";
+    const vLoc = latest.location || "스카이림의 어두운 길목";
+    let text = "";
+    if (fem) {
+      text = ebKills === 1
+        ? `${vLoc}의 서늘한 공기가 아직도 손끝에 감도는 것 같아… 함께 걷던 ${withJosa(vName, "을/를")} 향해 검은 칼날을 휘둘렀던 그 순간, 에보니 블레이드가 낮게 웃으며 속삭이는 소리가 귓가에 선명했거든. 다시는 돌이킬 수 없는 배신의 무게를 안은 채, 오늘 밤은 일기장 귀퉁이에 그 이름만 가만히 눌러 적어 본다.`
+        : `검은 칼날이 또 한 번 피를 머금고 말았어. ${vLoc}에서 쓰러진 ${withJosa(vName, "을/를")} 비롯해 어느덧 ${ebKills}명의 믿음을 내 손으로 끊어 놓았네… 에보니 블레이드는 점점 더 달콤하고 차갑게 속삭이지만, 텅 빈 등 뒤의 적막만큼은 어떤 힘으로도 채워지지 않아.`;
+    } else {
+      text = ebKills === 1
+        ? `${vLoc}에서 벌어진 그날의 일을 끝내 지우지 못한다. 등을 맡겼던 ${withJosa(vName, "을/를")} 향해 에보니 블레이드를 들어 올렸던 순간, 검은 칼날은 만족스럽게 떨며 어두운 속삭임을 흘려보냈다. 되돌릴 수 없는 배신의 대가를 손안에 쥔 채, 차가워진 이름만을 조용히 기록해 둔다.`
+        : `검은 칼날의 갈증은 끝을 모른다. ${vLoc}에서 스러진 ${withJosa(vName, "을/를")} 포함해 벌써 ${ebKills}명의 동행이 내 손끝의 배신으로 눈을 감았다. 에보니 블레이드가 뿜어내는 힘은 짙어졌으나, 그만큼 돌아갈 수 없는 어둠도 깊어져 간다.`;
+    }
+    extras.push({ type: "ebony", text });
+  }
+
+  const fallen = Array.isArray(data?.fallenCompanions) ? data.fallenCompanions : [];
+  if (fallen.length > 0) {
+    const latest = fallen[fallen.length - 1] || {};
+    const fName = latest.name || "소중한 동료";
+    const fLoc = latest.location || "거친 전장";
+    let text = "";
+    if (fem) {
+      text = fallen.length === 1
+        ? `여정 한켠에 유난히 마음이 아리는 빈자리가 남았어. ${fLoc}에서 끝까지 내 곁을 지켜 주던 ${withJosa(fName, "이/가")} 결국 돌아오지 못했거든… 다시는 그 발소리를 나란히 들을 수 없겠지만, 함께 웃고 걸었던 기억만큼은 이 일기장 속에 오래오래 간직할게.`
+        : `모닥불 옆이 전보다 조금 쓸쓸해진 기분이야. ${fLoc}에서 쓰러진 ${withJosa(fName, "을/를")} 비롯해 소중한 동료 ${fallen.length}명을 길 위에 남겨 두고 와야 했거든. 먼저 떠난 이들의 몫까지 씩씩하게 살아남아서, 끝까지 스카이림의 끝을 보여 줄게.`;
+    } else {
+      text = fallen.length === 1
+        ? `이번 여정에는 지울 수 없는 상실이 함께 남았다. ${fLoc}의 거친 싸움 끝에서 곁을 지키던 ${withJosa(fName, "이/가")} 끝내 일어서지 못했다. 말없이 등을 맡겨 주던 벗의 이름을 여기에 새겨 두고, 그 몫까지 짊어진 채 다음 길을 걷는다.`
+        : `길 위에 남겨 두고 온 이름들이 어느새 ${fallen.length}명에 이르렀다. ${fLoc}에서 쓰러진 ${withJosa(fName, "을/를")} 떠올리며 모닥불 앞에서 잠시 술잔을 기울였다. 먼저 스러진 동료들의 희생이 헛되지 않도록, 마지막 페이지까지 흔들림 없이 나아갈 것이다.`;
+    }
+    extras.push({ type: "fallen", text });
+  }
+
+  return extras;
 }
 
 /* =========================================================================
@@ -2759,6 +3023,8 @@ function toggleManualAchievement(achId) {
   rebuildBook(true);
   setStatus(`도전과제 상태가 '${map[key] ? "완료" : "진행중"}'으로 수동 변경되었습니다.`);
 }
+// ==================== [END OF PART 4 / 6] ====================
+  // ==================== [START OF PART 5 / 6] ====================
 /* =========================================================================
    5. 도전과제 75종(+박물관 보너스) 상태 계산기
    ========================================================================= */
@@ -2871,7 +3137,6 @@ function buildAllAchievements(data) {
       failReason = "하이 흐로스가의 평화 협정으로 해당 요새가 전투 없이 양도되었다. 전쟁 영웅을 이루려면 평화 협정 이전의 세이브로 돌아가야 한다.";
     }
 
-/* 수정 코드 */
     const manualKey = getManualAchKey(def.id, data);
 
     // 4) 전설의 드래곤 (멘트 고정 + 마우스 클릭 수동 전환)
@@ -2940,7 +3205,6 @@ function buildAllAchievements(data) {
 
   return built;
 }
-
 
 /* =========================================================================
    5B. 들리는 소문 엔진 (레벨·진행 시기 한정 & 분기 소실 방지 서정 가이드)
@@ -3367,7 +3631,7 @@ function buildRumors(data) {
    6. 샘플 데이터 (v2.4 전체 기능 시연용)
    ========================================================================= */
 const SAMPLE_DATA = {
-  version: "2.2.1",
+  version: "2.2.3",
   journalTitle: "아리의 스카이림 여행기",
   dayLabel: "제 18일차",
   gameDate: "4E 201년 9월 난로불의 달 3일",
@@ -3385,6 +3649,10 @@ const SAMPLE_DATA = {
     level: 24,
     currentLocation: "알프탄드 빙하 유적",
     topSkills: ["은신", "화술"],
+    skillCap: 255,
+    uncapperDetected: true,
+    mastered100Skills: ["은신", "화술"],
+    cappedSkills: [],
     combatStats: {
       attackDamage: 54, armorRating: 218, magicResist: 35,
       fireResist: 20, frostResist: 40, shockResist: 15,
@@ -3434,7 +3702,7 @@ const SAMPLE_DATA = {
     lotd: { current: 312, total: 7888 },
     hof: { current: 47, total: 4692 }
   },
-joinedFactions: [
+  joinedFactions: [
     { name: "드래곤본 박물관", rank: 2, rankTitle: "유물 수집가", source: "LegacyoftheDragonborn.esm" },
     { name: "모험가 길드", rank: 3, rankTitle: "C등급 모험가", source: "HoneyPopcorn.esp" },
     { name: "컴패니언즈", rank: 1, rankTitle: "신입 단원", source: "Skyrim.esm" },
@@ -3557,6 +3825,8 @@ joinedFactions: [
     bloodOnIceDone: false,
     vigilantStarted: false
   },
+  ebonyBlade: { kills: 0, victims: [] },
+  fallenCompanions: [],
   chronicle: [
     { kind: "milestone", gameDate: "4E 201년 8월 17일", title: "스카이림 모험 일기장 첫 페이지", detail: "새로운 여정의 시작", tag: "start" },
     { kind: "location", gameDate: "4E 201년 8월 17일", title: "헬겐", detail: "첫 발견", tag: "town" },
@@ -3599,6 +3869,7 @@ function normalizeJournalData(raw) {
   const level = data.character?.level ?? 1;
   const topSkills = data.character?.topSkills || Object.entries(data.skills || {})
     .sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => x[0]);
+  const skillMastery = getSkillMasteryInfo(data);
   const epithetAuto = getEpithetInfo(topSkills, data);
 
   data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`;
@@ -3636,8 +3907,13 @@ function normalizeJournalData(raw) {
     level,
     currentLocation: data.character?.currentLocation || "스카이림",
     topSkills,
+    skillCap: skillMastery.skillCap,
+    uncapperDetected: Boolean(data.character?.uncapperDetected || skillMastery.skillCap > 100),
+    mastered100Skills: skillMastery.mastered100,
+    cappedSkills: skillMastery.capped,
     title: data.character?.title || epithetAuto.title,
     titleDesc: data.character?.titleDesc || epithetAuto.desc,
+    titleBadge: data.character?.titleBadge || epithetAuto.badgeLabel || topSkills.join(" + "),
     portraitBase64: data.character?.portraitBase64 || "",
     combatStats: {
       attackDamage: rawStats.attackDamage ?? 0,
@@ -3723,6 +3999,15 @@ function normalizeJournalData(raw) {
     }
   }
   data.housing = { vanilla: normV, cc: normC };
+
+  // 에보니 블레이드 & 전사 동료 기록 정규화
+  const rawEb = data.ebonyBlade || {};
+  const ebVictims = Array.isArray(rawEb.victims) ? rawEb.victims : [];
+  data.ebonyBlade = {
+    kills: Math.max(Number(rawEb.kills) || 0, ebVictims.length),
+    victims: ebVictims
+  };
+  data.fallenCompanions = Array.isArray(data.fallenCompanions) ? data.fallenCompanions : [];
 
   // 세력 목록 자동 분기 생성 (미설치 모드 세력은 자동 제외!)
   if (!Array.isArray(data.factions) || data.factions.length === 0) {
@@ -3812,7 +4097,8 @@ function normalizeJournalData(raw) {
   data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locName);
   return data;
 }
-
+// ==================== [END OF PART 5 / 6] ====================
+// ==================== [START OF PART 6 / 6] ====================
 /* =========================================================================
    8. 상태 변수 & 유틸리티
    ========================================================================= */
@@ -3824,7 +4110,7 @@ let activeSpreadIdx = 0;
 
 let rumorFilter = "all";     // all | active | 시기 한정 | 분기 주의 | 모드 여정 | ended
 let achFilter = "all";       // all | active | done | 본편 | 던가드 | 하스파이어 | 드래곤본
-let chronCategory = "all";   // all | location | adventure
+let chronCategory = "all";   // all | location | adventure | milestone
 let chronSort = "latest";    // latest | oldest
 let isRealIngame = false;
 
@@ -3982,7 +4268,6 @@ function buildAdvCardHtml(title, bucket, headClass, maxActiveShown) {
     ? bucket.completedThisSession.slice(0, 3).map(x => `• ${esc(x)}`).join("<br/>")
     : "—";
 
-/* 수정 코드 */
   const totalEncountered = Math.max(
     bucket.totalCompleted + bucket.active.length,
     Number(bucket.totalAvailable) || 0
@@ -4094,7 +4379,6 @@ function buildAchievementCardHtml(a) {
     </div>`;
 }
 
-/* 수정 코드 */
 function formatChronicleDetail(rawDetail) {
   let txt = String(rawDetail || "").trim();
   if (!txt) return "";
@@ -4112,9 +4396,23 @@ function formatChronicleDetail(rawDetail) {
 }
 
 function buildChronicleRowHtml(item) {
-  const kindLabel = item.kind === "location" ? "발견" : item.kind === "adventure" ? "모험" : "기록";
-  const kindCls = item.kind === "location" ? "location" : item.kind === "adventure" ? "adventure" : "milestone";
-  const isAccepted = item.tag === "accepted" || /^모험\s*수주/i.test(String(item.detail || ""));
+  const isEbony = item.tag === "ebony_kill";
+  const isFallen = item.tag === "companion_death";
+  let kindLabel = item.kind === "location" ? "발견" : item.kind === "adventure" ? "모험" : "기록";
+  let kindCls = item.kind === "location" ? "location" : item.kind === "adventure" ? "adventure" : "milestone";
+  let rowExtraCls = "";
+
+  if (isEbony) {
+    kindLabel = "흑단";
+    kindCls = "ebony";
+    rowExtraCls = "is-ebony";
+  } else if (isFallen) {
+    kindLabel = "추모";
+    kindCls = "fallen";
+    rowExtraCls = "is-fallen";
+  }
+
+  const isAccepted = !isEbony && !isFallen && (item.tag === "accepted" || /^모험\s*수주/i.test(String(item.detail || "")));
   const cleanDetail = formatChronicleDetail(item.detail);
   const rawDetailClean = String(item.detail || "").replace(/^모험\s*수주\s*(?:·|-)?\s*/i, "").trim();
   const tooltip = rawDetailClean ? `${item.title} · ${rawDetailClean}` : item.title;
@@ -4132,7 +4430,7 @@ function buildChronicleRowHtml(item) {
   }
 
   return `
-    <div class="chronicle-row">
+    <div class="chronicle-row ${rowExtraCls}">
       <span class="chronicle-kind ${kindCls}">${kindLabel}</span>
       <span class="chronicle-date">${esc(item.gameDate)}</span>
       <div class="chronicle-inline" title="${esc(tooltip)}">
@@ -4140,6 +4438,7 @@ function buildChronicleRowHtml(item) {
       </div>
     </div>`;
 }
+
 /* =========================================================================
    11. 전체 책자 동적 페이지 생성기
    ========================================================================= */
@@ -4151,20 +4450,24 @@ function buildAllSpreads(data) {
   // ---- [1] 기본 정보 + 주요 능력치 & 보유 주택(바닐라/DLC/CC) ----
   sectionIndex.profile = list.length;
   const topSet = new Set(data.character.topSkills || []);
+  const skillCap = getEffectiveSkillCap(data);
   const skillEntries = Object.entries(data.skills || {});
-  const hasMaster255 = skillEntries.some(([, v]) => Number(v) >= 255);
-  const hasOver100 = skillEntries.some(([, v]) => Number(v) > 100);
-  const skillHeaderNote = hasMaster255
-    ? "★ 주력 2종 · 100↑ 초월 · 255 마스터"
-    : (hasOver100 ? "★ 주력 2종 · 100 초과 황금 초월" : "★ 주력 2종 · 스카이림 18개 기술");
+  const hasMasterCap = skillEntries.some(([, v]) => Number(v) >= skillCap);
+  const hasOver100 = skillCap > 100 && skillEntries.some(([, v]) => Number(v) > 100);
+  const skillHeaderNote = skillCap > 100
+    ? (hasMasterCap
+        ? `★ 주력 2종 · 100↑ 초월 · ${skillCap} 마스터`
+        : (hasOver100 ? `★ 주력 2종 · 100↑ 초월 (상한 ${skillCap})` : `★ 주력 2종 · 18개 기술 (상한 ${skillCap})`))
+    : (hasMasterCap ? "★ 주력 2종 · 100 마스터" : "★ 주력 2종 · 스카이림 18개 기술");
 
   const skillsHtml = skillEntries.map(([name, val]) => {
     const num = Math.max(0, Number(val) || 0);
     const isTop = topSet.has(name);
-    const isMaster = num >= 255;
-    const isOver = num > 100 && !isMaster;
+    const isMaster = num >= skillCap;
+    const isOver = skillCap > 100 && num > 100 && !isMaster;
     const basePct = Math.min(100, num);
-    const overPct = isOver ? Math.min(100, Math.round(((num - 100) / 155) * 100)) : 0;
+    const overSpan = Math.max(1, skillCap - 100);
+    const overPct = isOver ? Math.min(100, Math.round(((num - 100) / overSpan) * 100)) : 0;
     const tierCls = isMaster ? "is-master255" : (isOver ? "is-over100" : "");
     const tierTag = isMaster
       ? '<span class="master-tag">마스터</span>'
@@ -4195,6 +4498,7 @@ function buildAllSpreads(data) {
   const eq = data.character.equipment || {};
   const bl = data.character.blessings || {};
   const js = data.journeyStats || {};
+  const titleBadgeText = data.character.titleBadge || (data.character.topSkills || []).join(" + ");
 
   const compText = bl.companions && bl.companions.length > 0 ? bl.companions.join(", ") : "홀로 여행 중";
   const stoneText = bl.standingStone || "—";
@@ -4255,7 +4559,7 @@ function buildAllSpreads(data) {
           <div class="title-box">
             <div class="title-box-head">
               <span class="title-box-label">이명</span>
-              <span class="badge badge-crimson">${esc((data.character.topSkills || []).join(" + "))}</span>
+              <span class="badge badge-crimson">${esc(titleBadgeText)}</span>
             </div>
             <div class="character-epithet">${esc(data.character.title)}</div>
           </div>
@@ -4379,7 +4683,7 @@ function buildAllSpreads(data) {
     list.push({ group: "factions", label: `세력${subTag}`, left: fLeft, right: fRight });
   }
 
-  // ---- [3] 새로 발견한 장소 + 탐험가 여정 일지 ----
+  // ---- [3] 새로 발견한 장소 + 탐험가 여정 일지 (에보니 블레이드·동료 전사 특별 문단 연동) ----
   sectionIndex.location = list.length;
   const discoveredList = data.location.sessionDiscovered.length > 0
     ? data.location.sessionDiscovered
@@ -4422,7 +4726,15 @@ function buildAllSpreads(data) {
       <div class="page-footer-num">— ${pageNum++} —</div>
     </div>`;
 
-  const diaryParasHtml = (data.location.diary || []).map(p => `<p>${esc(p)}</p>`).join("");
+  const baseDiaryHtml = (data.location.diary || []).map(p => `<p>${esc(p)}</p>`).join("");
+  const extraDiaryItems = buildCompanionDiaryParagraphs(data);
+  const extraDiaryHtml = extraDiaryItems.map(item =>
+    `<p class="${item.type === "ebony" ? "diary-p-ebony" : "diary-p-fallen"}">${esc(item.text)}</p>`
+  ).join("");
+  const diarySizeCls = extraDiaryItems.length >= 2
+    ? "has-extra-2"
+    : (extraDiaryItems.length === 1 ? "has-extra" : "");
+
   const locRight = `
     <div class="page page-right">
       <div class="page-header-row">
@@ -4431,7 +4743,7 @@ function buildAllSpreads(data) {
       </div>
       <div class="diary-sheet">
         <div class="diary-headline">${esc(data.dayLabel)}, 스카이림 여정의 기록</div>
-        <div class="diary-paragraphs">${diaryParasHtml}</div>
+        <div class="diary-paragraphs ${diarySizeCls}">${baseDiaryHtml}${extraDiaryHtml}</div>
         <div class="diary-footer">
           <span>발견 지점: ${esc(discoveredList.slice(0, 3).join(" · "))}${discoveredList.length > 3 ? ` 외 ${discoveredList.length - 3}곳` : ""}</span>
           <span>기록자 · ${esc(data.character.name)}</span>
@@ -4444,7 +4756,6 @@ function buildAllSpreads(data) {
 
   // ---- [4+] 모험 일지 (운명의 서사 / 오블리비언의 속삭임 / 스카이림의 이야기 진행중 + 초과 시 자동 페이지 증식!) ----
   sectionIndex.adventures = list.length;
-/* 수정 코드 */
   const grandTotal = data.adventures.main.totalCompleted + data.adventures.daedric.totalCompleted +
                      data.adventures.side.totalCompleted + data.adventures.misc.totalCompleted;
   const grandActive = data.adventures.main.active.length + data.adventures.daedric.active.length +
@@ -4669,7 +4980,7 @@ function buildAllSpreads(data) {
     list.push({ group: "achievements", label: `도전과제${subTag}`, left: aLeft, right: aRight });
   }
 
-  // ---- [6+] 여정의 발자취 (무한 증식 연대기 · 대분류 3종 × 하위 정렬 2종 = 5종 필터) ----
+  // ---- [7+] 여정의 발자취 (무한 증식 연대기 · 대분류 4종 × 정렬 2종) ----
   sectionIndex.chronicle = list.length;
   let filteredChron = (data.chronicle || []).filter(c => {
     if (chronCategory === "all") return true;
@@ -4685,6 +4996,7 @@ function buildAllSpreads(data) {
         <button class="filter-btn ${chronCategory === "all" ? "active" : ""}" onclick="setChronFilter('all', null)">전체</button>
         <button class="filter-btn ${chronCategory === "location" ? "active" : ""}" onclick="setChronFilter('location', null)">발견</button>
         <button class="filter-btn ${chronCategory === "adventure" ? "active" : ""}" onclick="setChronFilter('adventure', null)">모험</button>
+        <button class="filter-btn ${chronCategory === "milestone" ? "active" : ""}" onclick="setChronFilter('milestone', null)">기록</button>
       </div>
       <div class="filter-group">
         <button class="filter-btn sub-sort ${chronSort === "latest" ? "active" : ""}" onclick="setChronFilter(null, 'latest')">최신순</button>
@@ -4722,7 +5034,7 @@ function buildAllSpreads(data) {
       <div class="page page-right">
         <div class="page-header-row">
           <span class="section-pill">연대기 기록 계속</span>
-          <span class="header-note">수주 위치·인물/독서 출처 기록 · 무한 확장</span>
+          <span class="header-note">동료 추모·흑단 기록은 2,000건 상한 시에도 영구 보존</span>
         </div>
         <div class="chronicle-list">
           ${rightRows.map(buildChronicleRowHtml).join("")}
@@ -4872,6 +5184,8 @@ function buildPosterHtml(data) {
   const js = data.journeyStats || {};
   const bl = data.character.blessings || {};
   const topSet = new Set(data.character.topSkills || []);
+  const skillCap = getEffectiveSkillCap(data);
+  const titleBadgeText = data.character.titleBadge || (data.character.topSkills || []).join(" + ");
 
   // 가입된 세력 우선으로 최대 7개까지 꽉 채움
   const topFactions = [...(data.factions || [])]
@@ -4903,16 +5217,16 @@ function buildPosterHtml(data) {
   const skillsHtml = Object.entries(data.skills || {}).map(([name, val]) => {
     const n = Math.max(0, Number(val) || 0);
     const isTop = topSet.has(name);
-    const isMaster = n >= 255;
-    const isOver = n > 100 && !isMaster;
-    const pct = Math.min(100, n);
+    const isMaster = n >= skillCap;
+    const isOver = skillCap > 100 && n > 100 && !isMaster;
+    const pct = Math.min(100, Math.round((n / Math.max(100, skillCap)) * 100));
     return `
-      <div class="poster-skill-row ${isTop ? "top" : ""} ${isOver || isMaster ? "over" : ""}">
+      <div class="poster-skill-row ${isTop ? "top" : ""} ${isMaster ? "master" : (isOver ? "over" : "")}">
         <div class="poster-skill-top">
           <span>${isTop ? "★" : ""}${esc(name)}</span>
           <span>${n}</span>
         </div>
-        <div class="poster-skill-bar"><div class="poster-skill-fill" style="width:${pct}%"></div></div>
+        <div class="poster-skill-bar"><div class="poster-skill-fill" style="width:${Math.min(100, Math.max(pct, n > 0 ? 4 : 0))}%"></div></div>
       </div>`;
   }).join("");
 
@@ -5068,7 +5382,7 @@ function buildPosterHtml(data) {
             <span class="poster-card-title">기본 정보 &amp; 여정 지표</span>
             <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-bottom:1px dashed rgba(126,100,68,0.35);padding-bottom:7px;">
               <div style="font-family:var(--font-title);font-size:21px;color:var(--accent-crimson);">✦ ${esc(data.character.title)}</div>
-              <span class="badge badge-crimson">${esc((data.character.topSkills || []).join(" + "))}</span>
+              <span class="badge badge-crimson">${esc(titleBadgeText)}</span>
             </div>
             <div style="font-family:var(--font-serif);font-size:12.8px;color:var(--ink-sub);line-height:1.55;">${esc(data.character.titleDesc)}</div>
             <div class="poster-kpi-grid">
@@ -5082,7 +5396,7 @@ function buildPosterHtml(data) {
           </div>
 
           <div class="poster-card">
-            <span class="poster-card-title">주요 능력치 (스카이림 18개 기술)</span>
+            <span class="poster-card-title">주요 능력치 (스카이림 18개 기술${skillCap > 100 ? ` · 상한 ${skillCap}` : ""})</span>
             <div class="poster-skills-grid">${skillsHtml}</div>
           </div>
 
@@ -5487,3 +5801,5 @@ setTimeout(loadWebFontsAsync, 60);
 </script>
 </body>
 </html>
+<!-- ==================== [END OF PART 6 / 6] ==================== -->
+  
