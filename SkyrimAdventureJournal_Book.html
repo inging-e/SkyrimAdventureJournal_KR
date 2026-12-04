@@ -5410,14 +5410,21 @@ function buildPosterHtml(data) {
             </div>
           </div>
 
-          <div class="poster-card" style="flex:1;">
-            <span class="poster-card-title">대표 발견지 &amp; 현장 여정 메모</span>
+<div class="poster-card" style="flex:1;">
+            <span class="poster-card-title">대표 발견지 &amp; 탐험가 여정 일지</span>
             <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(235,220,190,0.58);padding:8px 12px;border-radius:6px;border:1px solid rgba(185,147,82,0.5);">
               <strong style="font-family:var(--font-title);font-size:18px;">🧭 ${esc(data.location.name)}</strong>
               <span class="badge badge-gold">${esc(data.location.terrainKr)}</span>
             </div>
-            <div style="font-family:var(--font-serif);font-size:13.5px;line-height:1.72;color:var(--ink-main);">${esc(data.location.note)}</div>
-            <div style="font-family:var(--font-serif);font-size:12.6px;line-height:1.68;color:var(--ink-sub);margin-top:4px;">${esc((data.location.diary || [])[0] || "")}</div>
+            ${(Array.isArray(data.location.sessionDiscovered) && data.location.sessionDiscovered.length > 0)
+              ? `<div style="font-family:var(--font-sans);font-size:11px;color:var(--ink-muted);line-height:1.45;">이번 여정 발자취 · ${esc(data.location.sessionDiscovered.slice(0, 6).join(" · "))}${data.location.sessionDiscovered.length > 6 ? ` 외 ${data.location.sessionDiscovered.length - 6}곳` : ""}</div>`
+              : ""}
+            <div style="font-family:var(--font-serif);font-size:13.2px;font-weight:700;line-height:1.62;color:var(--ink-main);padding-bottom:7px;border-bottom:1px dashed rgba(126,100,68,0.35);">✎ ${esc(data.location.note)}</div>
+            <div style="display:flex;flex-direction:column;gap:8px;font-family:var(--font-serif);font-size:12.4px;line-height:1.66;color:var(--ink-sub);margin-top:2px;">
+              ${(data.location.diary || []).map(p => `<p style="text-indent:0.5em;margin:0;">${esc(p)}</p>`).join("")}
+              ${buildCompanionDiaryParagraphs(data).map(item => `<p class="${item.type === "ebony" ? "diary-p-ebony" : "diary-p-fallen"}" style="margin:0;">${esc(item.text)}</p>`).join("")}
+            </div>
+          </div>           
           </div>
         </div>
       </div>
