@@ -1,8 +1,8 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 1.0)
 
 project(
     SkyrimAdventureJournal
-    VERSION 2.2.1
+    VERSION 1.0.0
     LANGUAGES CXX
 )
 
