@@ -3790,9 +3790,10 @@ bool visibleActive = IsJournalVisibleActive(quest);
                             qs.completedObjectives.emplace_back(SanitizeObjectiveText(text));
                         }
                     }
-                    bucket.activeQuests.push_back(std::move(qs));
+bucket.activeQuests.push_back(std::move(qs));
                 }
             }
+        }
 
         auto findQuest = [&](const char* edidLow) -> RE::TESQuest* {
             auto it = questByEdid.find(edidLow);
