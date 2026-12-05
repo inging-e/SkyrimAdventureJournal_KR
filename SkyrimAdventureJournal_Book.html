@@ -3647,6 +3647,8 @@ const SAMPLE_DATA = {
   journalTitle: "아리의 스카이림 여행기",
   dayLabel: "제 18일차",
   gameDate: "4E 201년 9월 난로불의 달 3일",
+  realDate: "26/12/05",
+  realDay: 3,
   waxDate: "4E 201",
   installedDlc: { dawnguard: true, hearthfire: true, dragonborn: true },
   installedMods: {
@@ -3888,9 +3890,14 @@ function normalizeJournalData(raw) {
   const skillMastery = getSkillMasteryInfo(data);
   const epithetAuto = getEpithetInfo(topSkills, data);
 
-  data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`;
+data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`;
   data.dayLabel = data.dayLabel || "제 1일차";
   data.gameDate = data.gameDate || "4E 201년";
+  const rawRealDate = String(data.realDate || "").trim();
+  const expMatch = String(data.exportedAt || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  data.realDate = rawRealDate || (expMatch ? `${expMatch[1].slice(2)}/${expMatch[2]}/${expMatch[3]}` : "");
+  const rawRealDay = Number(data.realDay);
+  data.realDay = (Number.isFinite(rawRealDay) && rawRealDay >= 1) ? Math.floor(rawRealDay) : null;
   data.waxDate = data.waxDate || "4E 201";
 
   data.installedDlc = {
@@ -4553,14 +4560,17 @@ function buildAllSpreads(data) {
     ? `보유 ${ownedTotalCnt}채 (미설치 확인불가)`
     : `보유 ${ownedTotalCnt} / ${allHouseVals.length}채`;
 
+const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
+  const realDaySuffix = data.realDay ? `(${data.realDay}일차)` : "";
+
   const p1Left = `
     <div class="page page-left">
       <div class="page-header-row">
         <div>
           <div class="journal-main-title">${esc(data.journalTitle)}</div>
-          <div class="journal-sub-date">날짜 · ${esc(data.gameDate)}</div>
+          <div class="journal-sub-date">날짜 · ${esc(data.gameDate)}${realDateSuffix}</div>
         </div>
-        <div class="day-stamp-box">${esc(data.dayLabel)}</div>
+        <div class="day-stamp-box">${esc(data.dayLabel)}${realDaySuffix}</div>
       </div>
       <div class="profile-top-grid">
         <div class="portrait-polaroid">
