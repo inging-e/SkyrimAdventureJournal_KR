@@ -1,5 +1,5 @@
 <!-- =========================================================================
-     SkyrimAdventureJournal_Book.html (v2.4) [Part 1 / 6]
+     SkyrimAdventureJournal_Book.html (v2.4) [Part 1 / 8]
      ========================================================================= -->
 <!DOCTYPE html>
 <html lang="ko">
@@ -861,7 +861,8 @@
     overflow: hidden;
   }
   .faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
-
+/* ==================== [END OF PART 1 / 8] ==================== */
+/* ==================== [START OF PART 2 / 8] ==================== */
   /* ================= 3장: 새로 발견한 장소 + 탐험가 여정 일지 ================= */
   .visited-panel {
     background: rgba(252, 247, 236, 0.82);
@@ -1288,8 +1289,7 @@
   .chronicle-source {
     color: var(--accent-crimson); font-size: 9.8px; font-weight: 500;
   }
-/* ==================== [END OF PART 1 / 6] ==================== */
-  /* ==================== [START OF PART 2 / 6] ==================== */
+
   /* ================= 좌우 책 넘김 클릭 존 & 하단 네비 ================= */
   .nav-edge {
     position: absolute; top: 24px; bottom: 24px; width: 44px; z-index: 10;
@@ -1753,8 +1753,8 @@
     <div id="posterMount"></div>
   </div>
 </div>
-<!-- ==================== [END OF PART 2 / 6] ==================== -->
-  <!-- ==================== [START OF PART 3 / 6] ==================== -->
+<!-- ==================== [END OF PART 2 / 8] ==================== -->
+<!-- ==================== [START OF PART 3 / 8] ==================== -->
 <script>
 /* =========================================================================
    0. HTML 영구 박제 초상화 슬롯 (자동 치환 마커 — 수정 금지)
@@ -2035,7 +2035,8 @@ const TOP_SKILL_EPITHETS = {
     endM: "발을 묶이지 않는 유연한 기동력과 거침없는 파괴 마법으로, 좁은 유적과 넓은 설원 모두를 지배한다."
   }
 };
-
+// ==================== [END OF PART 3 / 8] ====================
+// ==================== [START OF PART 4 / 8] ====================
 /* 나머지 모든 18x18 스킬 조합용 서정 매트릭스 */
 const SKILL_POETIC_MATRIX = {
   "한손 무기": {
@@ -2498,8 +2499,8 @@ function resolveFactionSpeaker(meta, data) {
   }
   return meta.defaultSpeaker || meta.key;
 }
-// ==================== [END OF PART 3 / 6] ====================
-// ==================== [START OF PART 4 / 6] ====================
+// ==================== [END OF PART 4 / 8] ====================
+// ==================== [START OF PART 5 / 8] ====================
 /* 지형별 현장 메모 (여성: 발랄·살짝 깜찍 / 남성: 진중·묵직) */
 const TERRAIN_MEMO_TEMPLATES = {
   city: {
@@ -2992,7 +2993,7 @@ const SKYRIM_ACHIEVEMENTS_75 = [
 ];
 
 /* =========================================================================
-   4. 수동 도전과제 토글 저장/조회 (전설의 드래곤 · 현상금 확인불가 시)
+   4. 수동 도전과제 토글 저장/조회 (전설의 드래곤 · 엔진 미지원 통계 · 현상금 확인불가 시)
    ========================================================================= */
 function loadManualAchOverrides() {
   try {
@@ -3021,10 +3022,10 @@ function toggleManualAchievement(achId) {
   saveManualAchOverrides(map);
   currentData.achievements = buildAllAchievements(currentData);
   rebuildBook(true);
-  setStatus(`도전과제 상태가 '${map[key] ? "완료" : "진행중"}'으로 수동 변경되었습니다.`);
+  setStatus(`도전과제 상태가 '${map[key] ? "완료" : "미완료(수동)"}'로 변경되었습니다.`);
 }
-// ==================== [END OF PART 4 / 6] ====================
-  // ==================== [START OF PART 5 / 6] ====================
+// ==================== [END OF PART 5 / 8] ====================
+// ==================== [START OF PART 6 / 8] ====================
 /* =========================================================================
    5. 도전과제 75종(+박물관 보너스) 상태 계산기
    ========================================================================= */
@@ -3041,6 +3042,7 @@ function buildAllAchievements(data) {
   const dbDestroyed = Boolean(ap.darkBrotherhoodDestroyed);
   const warHeroMissed = Boolean(ap.warHeroMissed);
   const bountyUnknown = Boolean(js.bountyUnknown);
+  const adoptedUnknown = Boolean(js.adoptedChildrenUnknown);
   const ownedHousesCount = Object.values(data.housing?.vanilla || {}).filter(v => v === true).length;
 
   const built = SKYRIM_ACHIEVEMENTS_75.map(def => {
@@ -3060,10 +3062,11 @@ function buildAllAchievements(data) {
     let current = st.current ?? 0;
     let done = Boolean(st.done);
     let failed = Boolean(st.failed);
+    const untracked = Boolean(st.untracked);
     let failReason = st.failReason || "";
     let status = "in_progress";
     let displayHint = st.hint || def.hint;
-    let manualClickable = Boolean(def.manualAlways);
+    let manualClickable = Boolean(def.manualAlways || untracked);
 
     // 2) 공통 원시 데이터와 자동 매핑
     if (def.id === "oblivion_walker") {
@@ -3113,7 +3116,7 @@ function buildAllAchievements(data) {
     } else if (def.id === "citizen") {
       if (ownedHousesCount >= 1) done = true;
     } else if (def.id === "hf_proud_parent") {
-      if ((js.adoptedChildren ?? 0) >= 1) done = true;
+      if (!adoptedUnknown && (js.adoptedChildren ?? 0) >= 1) done = true;
     } else if (def.id === "sideways") {
       current = Math.max(current, data.adventures?.side?.totalCompleted ?? 0);
       if (current >= 10) done = true;
@@ -3162,6 +3165,27 @@ function buildAllAchievements(data) {
           failReason: "",
           manualClickable: true,
           displayHint: "각 영지의 현상금 관리원이 다른 사람으로 배정되어 수배 장부를 확인할 수 없다. (배지를 눌러 직접 완료 여부를 바꿀 수 있다.)"
+        };
+      }
+    }
+
+    // 6) 엔진 기본 통계 미지원 항목(untracked): 클릭으로 수동 완료 전환 가능
+    if (untracked && !done) {
+      manualClickable = true;
+      if (manual[manualKey] === true) {
+        done = true;
+        current = def.mode === "collect" ? def.target : 1;
+      } else {
+        const untrackedNote = def.id === "war_hero"
+          ? "평화 협정과 내전을 모두 거쳐 요새 전투 함락 여부를 자동 판별할 수 없다. 직접 함락했다면 배지를 눌러 완료 표시할 수 있다."
+          : `${def.hint} (스카이림 기본 통계 미지원 · 배지를 눌러 직접 완료 표시)`;
+        return {
+          ...def,
+          status: "unknown",
+          current: 0,
+          failReason: "",
+          manualClickable: true,
+          displayHint: untrackedNote
         };
       }
     }
@@ -3226,7 +3250,6 @@ function buildRumors(data) {
   const L = {
     hallVigilant: locName(data, "loc_hall_of_vigilant", "경계병의 회관"),
     helgen: locName(data, "loc_helgen", "헬겐"),
-    dragonsreach: locName(data, "loc_dragonsreach", "드래곤스리치"),
     bloatedGrotto: locName(data, "loc_bloated_grotto", "부풀어 오른 자의 동굴"),
     loreiusFarm: locName(data, "loc_loreius_farm", "로레이우스 농장"),
     ivarstead: locName(data, "loc_ivarstead", "아이바스테드"),
@@ -3240,8 +3263,6 @@ function buildRumors(data) {
     dawnstar: locName(data, "loc_dawnstar", "던스타"),
     markarth: locName(data, "loc_markarth", "마르카스"),
     hjerim: locName(data, "house_windhelm", "흐예림"),
-    lakeview: locName(data, "house_falkreath", "레이크뷰 저택"),
-    farengar: locName(data, "npc_farengar", "파렌가르"),
     narfi: locName(data, "npc_narfi", "나르피"),
     evette: locName(data, "npc_evette", "이벳 산"),
     malborn: locName(data, "npc_malborn", "말본"),
@@ -3261,7 +3282,6 @@ function buildRumors(data) {
   };
 
   const mq101Done = Boolean(rf.mq101Done ?? st.unbound?.done);
-  const mq103Done = Boolean(rf.mq103Done ?? st.bleak_falls?.done);
   const mq105Done = Boolean(rf.mq105Done ?? st.way_of_voice?.done);
   const mq201Done = Boolean(rf.mq201Done ?? st.diplomatic_immunity?.done);
   const mq201Active = Boolean(rf.mq201Active);
@@ -3273,7 +3293,7 @@ function buildRumors(data) {
     rf.hallOfVigilantVisited ||
     hasVisitedLoc([L.hallVigilant, "경계병의 회관", "경계자의 회관", "Hall of the Vigilant"])
   );
-  const falkreathHouse = data.housing?.vanilla?.falkreath === true;
+  const db01Done = Boolean(rf.db01Done);
   const dbJoined = Boolean(rf.dbJoined ?? st.with_friends?.done);
   const dbDestroyed = Boolean(rf.dbDestroyed ?? ap.darkBrotherhoodDestroyed);
   const dbWeddingDone = Boolean(rf.dbWeddingDone ?? st.bound_until_death?.done);
@@ -3281,12 +3301,14 @@ function buildRumors(data) {
   const cwFinaleDone = Boolean(rf.cwFinaleDone ?? st.hero_of_skyrim?.done);
   const truceDone = Boolean(rf.truceDone);
   const da05Started = Boolean(rf.da05Started);
+  const da05Done = Boolean(rf.da05Done);
   const bloatedVisited = Boolean(
     rf.bloatedGrottoVisited ||
     hasVisitedLoc([L.bloatedGrotto, "부풀어 오른 자의 동굴", "부푼 자의 동굴", "부풀은 시내 암굴", "Bloated Man"])
   );
   const ciceroDone = Boolean(rf.ciceroCartDone);
   const narfiDone = Boolean(rf.narfiQuestDone);
+  const narfiContractDone = Boolean(rf.narfiContractDone);
   const spicedWineDone = Boolean(rf.spicedWineDone);
   const bloodOnIceDone = Boolean(rf.bloodOnIceDone);
   const daedricDone = Number(ap.daedricDone ?? data.adventures?.daedric?.totalCompleted ?? 0);
@@ -3348,81 +3370,47 @@ function buildRumors(data) {
     });
   }
 
-  // 3) 드래곤스리치의 빛바랜 고서 (황량한 폭포 무덤 반납 전 한정)
+  // 3) 부풀어 오른 자의 동굴 & 볼라의 맹세검 (DA05 진행 중 일시 변경, 완료 30일 후 복구)
   {
+    const da05Active = da05Started && !da05Done;
     let status = "watch";
-    if (mq103Done) status = "missed";
-    else if (level >= 1) status = "urgent";
-    rumors.push({
-      id: "dragonsreach_book",
-      cat: "시기 한정",
-      icon: "📕",
-      title: `${L.dragonsreach} 마법사의 책상 위 희귀 서적`,
-      region: `${L.whiterun} · ${L.dragonsreach}`,
-      timing: mq103Done ? "드래곤스톤 반납 이후" : "드래곤스톤 반납 전 한정",
-      status,
-      text: status === "missed"
-        ? (fem
-            ? `드래곤스톤 연구로 성채가 발칵 뒤집힌 뒤로, ${L.farengar} 책상 위에 놓여 있던 낡은 영지 기록서는 어느새 서고 깊숙이 치워져 버린 모양이야.`
-            : `드래곤스톤이 전해진 이후 성채의 책상이 정리되며, 궁정 마법사 ${L.farengar} 곁에 놓여 있던 희귀 기록서는 더 이상 눈에 띄지 않게 되었다.`)
-        : (fem
-            ? `${L.whiterun} ${L.dragonsreach} 궁정 마법사 방에 스카이림에서도 좀처럼 보기 힘든 희귀한 서적('영주 갸룬드의 영지')이 놓여 있대! 드래곤스톤 때문에 성채가 바빠지기 전에 살짝 들러서 읽어 두면 좋겠지?`
-            : `${L.whiterun} ${L.dragonsreach} 궁정 마법사의 작업대 인근에 희귀한 옛 기록서가 놓여 있다는 소문이다. 드래곤스톤 건으로 성채가 분주해지기 전에 한 번 살펴두는 편이 좋겠다.`)
-    });
-  }
-
-  // 4) 부풀어 오른 자의 동굴 & 볼라의 맹세검 (데이드릭 DA05 시작 전)
-  {
-    let status = "watch";
-    if (bloatedVisited && !da05Started) status = "done";
-    else if (da05Started) status = bloatedVisited ? "done" : "missed";
-    else if (level >= 4 && level <= 22) status = "urgent";
+    let timing = `${L.falkreath} 감옥 사연(달빛 아래) 이전 추천`;
+    if (bloatedVisited) {
+      status = "done";
+      timing = "동굴 답사 완료";
+    } else if (da05Active) {
+      status = "watch";
+      timing = "사냥 진행 중 · 종료 30일 후 복구";
+    } else if (da05Done) {
+      status = "watch";
+      timing = "사냥 종료 · 30일 후 원래 동굴 복구";
+    } else if (level >= 4 && level <= 22) {
+      status = "urgent";
+    }
     rumors.push({
       id: "bloated_mans_grotto",
       cat: "시기 한정",
       icon: "⚔",
       title: `${withJosa(L.bloatedGrotto, "와/과")} 잊힌 칼날의 맹세`,
       region: `${L.whiterun} 서남쪽 · ${L.bloatedGrotto}`,
-      timing: da05Started ? "붉은 달의 사냥 이후" : `${L.falkreath} 감옥 사연(달빛 아래) 이전`,
+      timing,
       status,
-      text: status === "missed"
+      text: (da05Active || da05Done) && !bloatedVisited
         ? (fem
-            ? `붉은 달빛의 사냥이 ${withJosa(L.bloatedGrotto, "을/를")} 뒤덮으면서, 탈로스 성소 앞에 남겨져 있던 옛 블레이드 검사의 검과 쪽지는 자취를 감춰 버렸대.`
-            : `사냥의 군주가 ${L.bloatedGrotto}의 풍경을 뒤바꾸어 놓았다. 성소 앞에 잠들어 있던 옛 블레이드 검사의 유품은 이제 되찾기 어려워졌다.`)
+            ? `붉은 달빛의 사냥이 벌어지는 동안엔 ${L.bloatedGrotto} 안의 옛 블레이드 검과 쪽지가 잠시 자취를 감춘대. 사냥을 마친 뒤 인게임으로 한 달쯤 지나면 동굴이 원래대로 돌아온다니까 그때 다시 들러 보자~`
+            : `사냥의 군주가 개입한 동안에는 ${L.bloatedGrotto}의 원래 풍경과 블레이드 검사의 유품이 가려진다. 사냥이 끝난 뒤 한 달(30일)가량 지나면 동굴이 본래 모습으로 복구되니 이후 다시 답사할 수 있다.`)
         : (fem
-            ? `${L.whiterun} 서남쪽 '${L.bloatedGrotto}' 깊은 곳 탈로스 성소에 옛 블레이드 검사가 남긴 특별한 검과 쪽지가 잠들어 있대! ${L.falkreath} 감옥의 늑대 사연에 휘말리면 동굴 풍경이 싹 바뀐다니까, 그 전에 먼저 들러보자!`
-            : `${L.whiterun} 서남쪽 '${L.bloatedGrotto}'에는 옛 블레이드 검사가 남긴 고유한 검과 기록이 잠들어 있다고 전해진다. ${L.falkreath}의 붉은 달 사냥이 시작되면 동굴의 모습 자체가 영구히 바뀌므로 그 전에 답사해 두어야 한다.`)
+            ? `${L.whiterun} 서남쪽 '${L.bloatedGrotto}' 깊은 곳 탈로스 성소에 옛 블레이드 검사가 남긴 특별한 검과 쪽지가 잠들어 있대! ${L.falkreath}의 붉은 달 사냥이 진행 중일 땐 동굴이 잠시 바뀐다니까, 그 전에 먼저 들러 두면 편하겠지?`
+            : `${L.whiterun} 서남쪽 '${L.bloatedGrotto}'에는 옛 블레이드 검사가 남긴 고유한 검과 기록이 잠들어 있다고 전해진다. ${L.falkreath}의 붉은 달 사냥이 진행되는 동안에는 동굴이 일시적으로 바뀌므로, 가능하면 사냥 전에 들러 두는 편이 수월하다.`)
     });
   }
 
-  // 5) 팔크리스 숲속의 벌목꾼의 친구 (하스파이어 팔크리스 집터 구매 전)
-  if (dlc.hearthfire !== false) {
-    let status = "watch";
-    if (falkreathHouse) status = "missed";
-    else if (level >= 7 && level <= 15) status = "urgent";
-    rumors.push({
-      id: "woodsman_friend",
-      cat: "시기 한정",
-      icon: "🪓",
-      title: `${L.falkreath} 호숫가 숲의 쓰러진 벌목꾼`,
-      region: `${L.falkreath} 북쪽 · ${L.lakeview} 인근 숲길`,
-      timing: falkreathHouse ? `${L.lakeview} 분양 이후` : `${L.falkreath} 집터 구매 전 (Lv.9 편지 주의)`,
-      status,
-      text: status === "missed"
-        ? (fem
-            ? `${L.falkreath} 호숫가 언덕에 새 저택 터를 닦으면서, 숲속 나무 밑에 잠들어 있던 옛 벌목꾼의 흔적과 도끼는 말끔히 치워져 버렸어.`
-            : `${L.lakeview} 부지가 조성되면서, 언덕 아래 숲길에 남아 있던 쓰러진 벌목꾼과 그의 고유한 도끼도 함께 정리되었다.`)
-        : (fem
-            ? `${L.falkreath} 호수 위쪽 숲길에 나무에 깔린 벌목꾼이랑 독특한 이름의 양손 도끼('벌목꾼의 친구')가 남아 있다는 소문이 있어! 영주한테서 저택 부지를 사들이면 그 자리가 싹 정리된다니까, 집터 계약 전에 슬쩍 찾아가 볼까?`
-            : `${L.falkreath} 호수 너머 숲길에 쓰러진 벌목꾼과 '벌목꾼의 친구'라 불리는 고유한 도끼가 방치되어 있다고 한다. 9레벨 이후 영주의 편지를 받아 집터를 매입하면 해당 현장이 사라지니 그 전에 확인해 두는 편이 좋다.`)
-    });
-  }
-
-  // 6) 로레이우스 농장 앞 고장 난 마차 (시세로 — 다크 브라더후드 입단 전)
+  // 4) 로레이우스 농장 앞 고장 난 마차 (시세로 — '순수의 상실(DB01)' 완료 전 한정)
   {
+    const ciceroGone = db01Done || dbJoined || dbDestroyed;
     let status = "watch";
     if (ciceroDone) status = "done";
-    else if (dbJoined || dbDestroyed) status = "missed";
+    else if (ciceroGone) status = "missed";
     else if (level >= 3 && level <= 18) status = "urgent";
     rumors.push({
       id: "cicero_cart",
@@ -3430,39 +3418,51 @@ function buildRumors(data) {
       icon: "🎡",
       title: `${L.loreiusFarm} 앞, 바퀴 부러진 기묘한 마차`,
       region: `${L.whiterun} 북쪽 길목 · ${L.loreiusFarm}`,
-      timing: (dbJoined || dbDestroyed) ? "암살단 분기 이후" : "다크 브라더후드 입단 전 한정",
+      timing: ciceroDone ? "마차 소동 해결함" : (ciceroGone ? "'순수의 상실' 완료 이후" : "암살단 서막('순수의 상실') 완료 전 한정"),
       status,
       text: status === "missed"
         ? (fem
-            ? `${L.whiterun} 북쪽 길목에 멈춰 있던 기묘한 광대의 마차는 어느새 밤의 어둠 속으로 떠나 버린 뒤야.`
-            : `${L.loreiusFarm} 앞에 서 있던 바퀴 부러진 마차는 이미 자취를 감추었다. 어둠의 형제단과 얽히기 전에만 마주할 수 있는 인연이었다.`)
+            ? `어둠의 서막이 열리면서 ${L.whiterun} 북쪽 길목에 멈춰 있던 기묘한 광대의 마차도 어느새 밤안개 속으로 떠나 버린 뒤야.`
+            : `'순수의 상실' 이후 ${L.loreiusFarm} 앞에 서 있던 바퀴 부러진 마차는 이미 자취를 감추었다. 어둠의 형제단과 얽히기 전에만 마주할 수 있는 인연이었다.`)
         : (fem
-            ? `${L.whiterun} 북쪽 ${L.loreiusFarm} 길목에 웬 유별난 광대가 부러진 마차 바퀴를 붙잡고 쩔쩔매고 있대! 어둠의 암살단 소문에 발을 들이면 금세 사라져 버린다니, 지나가는 길에 무슨 사연인지 들어보는 것도 재밌겠다~`
-            : `${L.whiterun} 북쪽 ${L.loreiusFarm} 앞 길목에 고장 난 마차를 세워 둔 기묘한 여행자가 머물고 있다고 한다. 다크 브라더후드와 얽히기 전에만 마주할 수 있는 일이니 북쪽으로 향할 때 눈여겨볼 만하다.`)
+            ? `${L.whiterun} 북쪽 ${L.loreiusFarm} 길목에 웬 유별난 광대가 부러진 마차 바퀴를 붙잡고 쩔쩔매고 있대! 윈드헬름 소년의 부탁('순수의 상실')을 끝내면 금세 사라져 버린다니, 지나가는 길에 무슨 사연인지 들어 보는 것도 재밌겠다~`
+            : `${L.whiterun} 북쪽 ${L.loreiusFarm} 앞 길목에 고장 난 마차를 세워 둔 기묘한 여행자가 머물고 있다고 한다. '순수의 상실' 의뢰를 마치면 마차가 사라지므로, 북쪽으로 향할 때 먼저 확인해 볼 만하다.`)
     });
   }
 
-  // 7) 아이바스테드 다리 아래 나르피의 사연 (DB 계약 전)
+  // 5) 아이바스테드 다리 아래 나르피의 사연 (DB 계약 전)
   {
     let status = "watch";
-    if (narfiDone) status = "done";
-    else if (dbJoined) status = "urgent";
-    else if (level >= 5 && level <= 20) status = "watch";
+    let timing = "다크 브라더후드 계약 전 추천";
+    if (narfiDone) {
+      status = "done";
+      timing = "사연 해결 완료";
+    } else if (narfiContractDone) {
+      status = "missed";
+      timing = "암살 계약 완료 이후";
+    } else if (dbJoined) {
+      status = "urgent";
+      timing = "암살단 의뢰 수주 전 지금 확인!";
+    }
     rumors.push({
       id: "narfi_sister",
       cat: "분기 주의",
       icon: "🌊",
       title: `${L.ivarstead} 강가의 애타는 기다림`,
       region: `${L.ivarstead} 다리 건너 폐가`,
-      timing: narfiDone ? "사연 해결 완료" : (dbJoined ? "암살단 의뢰 수주 전 지금 확인!" : "다크 브라더후드 계약 전 추천"),
+      timing,
       status,
-      text: fem
-        ? `7천 계단 아래 ${L.ivarstead} 강가에 사라진 누나를 하염없이 기다리는 '${L.narfi}'라는 청년이 있대. 어둠의 계약에 이름이 오르기 전에 먼저 찾아가서 따뜻한 도움을 건네주면 어떨까?`
-        : `${L.ivarstead} 다리 건너 폐가에는 돌아오지 않는 누나를 기다리는 ${withJosa(L.narfi, "이/가")} 홀로 지내고 있다. 다크 브라더후드의 계약이 닿기 전에 먼저 그의 사연을 들어 두는 편이 후회가 덜할 것이다.`
+      text: status === "missed"
+        ? (fem
+            ? `${L.ivarstead} 강가 폐가에는 이제 차가운 물소리만 남았어… 끝내 누나의 행방을 듣지 못한 채 ${L.narfi}의 이야기는 막을 내리고 말았네.`
+            : `${L.ivarstead} 다리 건너 폐가는 비어 버렸다. 어둠의 계약이 집행되면서 ${L.narfi}가 기다리던 누나의 사연도 영영 묻히고 말았다.`)
+        : (fem
+            ? `7천 계단 아래 ${L.ivarstead} 강가에 사라진 누나를 하염없이 기다리는 '${L.narfi}'라는 청년이 있대. 어둠의 계약에 이름이 오르기 전에 먼저 찾아가서 따뜻한 도움을 건네주면 어떨까?`
+            : `${L.ivarstead} 다리 건너 폐가에는 돌아오지 않는 누나를 기다리는 ${withJosa(L.narfi, "이/가")} 홀로 지내고 있다. 다크 브라더후드의 계약이 닿기 전에 먼저 그의 사연을 들어 두는 편이 후회가 덜할 것이다.`)
     });
   }
 
-  // 8) 솔리튜드 항구 향신료 와인 (DB 결혼식 전)
+  // 6) 솔리튜드 항구 향신료 와인 (DB 결혼식 전)
   {
     let status = "watch";
     if (spicedWineDone) status = "done";
@@ -3486,27 +3486,38 @@ function buildRumors(data) {
     });
   }
 
-  // 9) 윈드헬름 '얼음 위의 피' (DB 닐신 생사 기준)
+  // 7) 윈드헬름 '얼음 위의 피' (닐신 사망 시에도 열쇠 회수 가능, 가문 서사·진행 꼬임 주의)
   {
     let status = "watch";
-    if (bloodOnIceDone) status = "done";
-    else if (dbNilsineDead) status = "missed";
-    else if (dbJoined || level >= 12) status = "urgent";
+    let timing = "다크 브라더후드 후반 계약 전 추천";
+    if (bloodOnIceDone) {
+      status = "done";
+      timing = "사건 종결";
+    } else if (dbNilsineDead) {
+      status = "urgent";
+      timing = "가문 비극 발생 · 열쇠 회수 후 진행 가능";
+    } else if (dbJoined || level >= 12) {
+      status = "urgent";
+    }
     rumors.push({
       id: "blood_on_ice",
       cat: "분기 주의",
       icon: "❄",
       title: `${L.windhelm} 묘지의 차가운 속삭임`,
       region: `${L.windhelm} · 묘지 및 ${L.hjerim}`,
-      timing: bloodOnIceDone ? "사건 종결" : "다크 브라더후드 후반 계약 전 추천",
+      timing,
       status,
-      text: fem
-        ? `${L.windhelm} 밤거리엔 묘지 주변을 맴도는 서늘한 살인마 소문이 파다하대. 섀터쉴드 가문에 불행이 겹치면 사건의 실마리도, ${L.hjerim} 저택 열쇠도 영영 꼬여 버릴 수 있으니 일찍 파헤쳐 두는 게 안전해!`
-        : `${L.windhelm} 묘지 일대에서 연쇄 사건이 일어나 도시 전체가 얼어붙어 있다. 섀터쉴드 가문에 또 다른 비극이 닥치면 사건 조사와 ${L.hjerim} 매입이 꼬일 수 있으므로 서둘러 매듭짓는 편이 좋다.`
+      text: dbNilsineDead && !bloodOnIceDone
+        ? (fem
+            ? `섀터쉴드 가문에 안타까운 비극이 겹쳤지만, 저택 열쇠만 챙기면 ${L.windhelm} 묘지 사건은 아직 파헤칠 수 있대. 더 꼬이기 전에 ${L.hjerim} 조사를 서둘러 마무리하자!`
+            : `섀터쉴드 가문에 비극이 닥쳤으나 저택 열쇠를 회수하면 사건 조사는 이어 갈 수 있다. 진행이 더 어긋나기 전에 ${L.windhelm}의 연쇄 사건을 매듭짓는 편이 안전하다.`)
+        : (fem
+            ? `${L.windhelm} 밤거리엔 묘지 주변을 맴도는 서늘한 살인마 소문이 파다하대. 섀터쉴드 가문에 불행이 겹치면 가문 서사도 안타까워지고 진행이 꼬일 수 있으니, 일찍 파헤쳐 두는 게 안전해!`
+            : `${L.windhelm} 묘지 일대에서 연쇄 사건이 일어나 도시 전체가 얼어붙어 있다. 섀터쉴드 가문에 또 다른 비극이 닥치기 전에 사건을 조기에 해결해 두어야 진행 꼬임과 ${L.hjerim} 매입 차질을 피할 수 있다.`)
     });
   }
 
-  // 10) 탈모어 대사관 연회장의 숨겨진 길 (외교적 면책)
+  // 8) 탈모어 대사관 연회장 (본관 재진입 불가 / 말본 생존 분기 · 탈출 동굴 보석은 추후 재진입 가능)
   {
     let status = "upcoming";
     if (mq201Done) status = "done";
@@ -3515,17 +3526,17 @@ function buildRumors(data) {
       id: "thalmor_embassy",
       cat: "분기 주의",
       icon: "🥂",
-      title: `${L.thalmorEmbassy}의 연회와 탈출 동굴`,
+      title: `${L.thalmorEmbassy} 연회장과 조력자의 행방`,
       region: `${L.solitude} 북서쪽 · ${L.thalmorEmbassy}`,
       timing: mq201Done ? "잠입 완료" : (mq201Active ? "지금 진행 중 · 놓침 주의!" : "메인 '외교적 면책' 진행 시"),
       status,
       text: fem
-        ? `${L.thalmorEmbassy} 연회장에 잠입할 기회가 오면, 안에서 도와주는 ${withJosa(L.malborn, "을/를")} 꼭 지켜 주고 탈출하는 얼음 동굴 구석구석도 꼼꼼히 살펴봐야 해! 한 번 나오면 다시 못 들어가는데 반짝이는 보석이랑 후속 인연이 걸려 있거든~`
-        : `${L.thalmorEmbassy}에 잠입하게 된다면 내부 조력자 ${L.malborn}의 생존을 챙기고, 탈출로인 암취 동굴의 구석까지 샅샅이 살피고 나와야 한다. 그날의 선택에 따라 후속 의뢰와 귀한 수집품의 행방이 갈린다.`
+        ? `${L.thalmorEmbassy} 본관은 한 번 빠져나오면 다시 못 들어가니 안에서 챙길 물건을 꼼꼼히 살피고, 도와주는 ${withJosa(L.malborn, "을/를")} 꼭 지켜 줘야 후속 인연이 이어져! 탈출 동굴 속 반짝이는 보석도 눈에 띄면 바로 챙겨 두자~`
+        : `${L.thalmorEmbassy} 본관은 한 번 벗어나면 재진입할 수 없으니 내부 기록을 빠짐없이 확인하고, 조력자 ${L.malborn}의 생존을 지켜야 후속 의뢰로 이어진다. (탈출 동굴의 수집품은 추후 외부 입구로도 다시 회수할 수 있다.)`
     });
   }
 
-  // 11) 데이드릭 유물 4대 분기 주의 (오블리비언의 보행자)
+  // 9) 데이드릭 유물 4대 분기 주의 (오블리비언의 보행자)
   {
     let status = "upcoming";
     if (daedricDone >= 15) status = "done";
@@ -3549,7 +3560,7 @@ function buildRumors(data) {
     });
   }
 
-  // 12) 내전과 하이 흐로스가 평화 협정
+  // 10) 내전과 하이 흐로스가 평화 협정
   {
     let status = "upcoming";
     if (cwFinaleDone) status = truceDone ? "done" : "missed";
@@ -3568,7 +3579,7 @@ function buildRumors(data) {
     });
   }
 
-  // 13) 스쿨다픈 1회성 신전 (메인 막바지)
+  // 11) 스쿨다픈 1회성 신전 (메인 막바지)
   {
     let status = "upcoming";
     if (mq305Done) status = "done";
@@ -3587,7 +3598,7 @@ function buildRumors(data) {
     });
   }
 
-  // 14) [모드 자동 감지] 드래곤본 박물관 초기 유물 보존 조언
+  // 12) [모드 자동 감지] 드래곤본 박물관 초기 유물 보존 조언
   if (mods.lotd && lotdCur < 80) {
     rumors.push({
       id: "lotd_early_relics",
@@ -3603,7 +3614,7 @@ function buildRumors(data) {
     });
   }
 
-  // 15) [모드 자동 감지] Vigilant (던스타 여관의 알타노)
+  // 13) [모드 자동 감지] Vigilant (던스타 여관의 알타노)
   if (mods.vigilant) {
     let status = "upcoming";
     if (vigilantStarted) status = "done";
@@ -3626,7 +3637,8 @@ function buildRumors(data) {
   rumors.sort((a, b) => (orderWeight[a.status] ?? 9) - (orderWeight[b.status] ?? 9));
   return rumors;
 }
-
+// ==================== [END OF PART 6 / 8] ====================
+// ==================== [START OF PART 7 / 8] ====================
 /* =========================================================================
    6. 샘플 데이터 (v2.4 전체 기능 시연용)
    ========================================================================= */
@@ -3681,6 +3693,7 @@ const SAMPLE_DATA = {
     bounty: 0,
     bountyUnknown: false,
     adoptedChildren: 2,
+    adoptedChildrenUnknown: false,
     skillBooksRead: 14
   },
   housing: {
@@ -3811,6 +3824,7 @@ const SAMPLE_DATA = {
     mq305Done: false,
     dawnguardStarted: false,
     hallOfVigilantVisited: false,
+    db01Done: false,
     dbJoined: false,
     dbDestroyed: false,
     dbWeddingDone: false,
@@ -3818,9 +3832,11 @@ const SAMPLE_DATA = {
     cwFinaleDone: false,
     truceDone: false,
     da05Started: false,
+    da05Done: false,
     bloatedGrottoVisited: false,
     ciceroCartDone: false,
     narfiQuestDone: false,
+    narfiContractDone: false,
     spicedWineDone: false,
     bloodOnIceDone: false,
     vigilantStarted: false
@@ -3978,6 +3994,7 @@ function normalizeJournalData(raw) {
     bounty: rawJS.bounty ?? 0,
     bountyUnknown: Boolean(rawJS.bountyUnknown),
     adoptedChildren: rawJS.adoptedChildren ?? 0,
+    adoptedChildrenUnknown: Boolean(rawJS.adoptedChildrenUnknown),
     skillBooksRead: rawJS.skillBooksRead ?? rawJS.booksRead ?? 0
   };
 
@@ -4069,16 +4086,16 @@ function normalizeJournalData(raw) {
 
   const loc = data.location || {};
   const terrainType = loc.terrainType || "wilds";
-  const locName = loc.name || data.character.currentLocation || "스카이림 야외";
+  const locNameStr = loc.name || data.character.currentLocation || "스카이림 야외";
   const genderKey = isFemaleChar(data) ? "female" : "male";
   const memoPack = (TERRAIN_MEMO_TEMPLATES[terrainType] || TERRAIN_MEMO_TEMPLATES.wilds)[genderKey];
-  const memoFn = hashPick(memoPack, locName + data.dayLabel);
+  const memoFn = hashPick(memoPack, locNameStr + data.dayLabel);
 
   data.location = {
-    name: locName,
+    name: locNameStr,
     terrainType,
     terrainKr: loc.terrainKr || "스카이림의 대지",
-    note: loc.note || memoFn(locName),
+    note: loc.note || memoFn(locNameStr),
     sessionDiscovered: Array.isArray(loc.sessionDiscovered) ? loc.sessionDiscovered : [],
     diary: []
   };
@@ -4094,11 +4111,10 @@ function normalizeJournalData(raw) {
   data.chronicle = Array.isArray(data.chronicle) ? data.chronicle : [];
   data.achievements = buildAllAchievements(data);
   data.rumors = buildRumors(data);
-  data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locName);
+  data.closingNote = data.closingNote || hashPick(CLOSING_NOTES[genderKey], data.gameDate + locNameStr);
   return data;
 }
-// ==================== [END OF PART 5 / 6] ====================
-// ==================== [START OF PART 6 / 6] ====================
+
 /* =========================================================================
    8. 상태 변수 & 유틸리티
    ========================================================================= */
@@ -4343,7 +4359,7 @@ function buildAchievementCardHtml(a) {
   }
 
   const clickAttr = a.manualClickable
-    ? `onclick="toggleManualAchievement('${esc(a.id)}')" title="클릭하여 완료/진행중 상태를 직접 변경할 수 있습니다"`
+    ? `onclick="toggleManualAchievement('${esc(a.id)}')" title="클릭하여 완료/미완료 상태를 직접 변경할 수 있습니다"`
     : "";
   const clickCls = a.manualClickable ? "badge-clickable" : "";
   const badgePrefix = a.manualClickable ? "✎ " : "";
@@ -4438,7 +4454,8 @@ function buildChronicleRowHtml(item) {
       </div>
     </div>`;
 }
-
+// ==================== [END OF PART 7 / 8] ====================
+// ==================== [START OF PART 8 / 8] ====================
 /* =========================================================================
    11. 전체 책자 동적 페이지 생성기
    ========================================================================= */
@@ -4514,7 +4531,9 @@ function buildAllSpreads(data) {
     ? `<span class="kpi-val unknown">확인불가</span>`
     : `<span class="kpi-val ${js.bounty > 0 ? "crimson" : ""}">${(js.bounty ?? 0).toLocaleString()}G</span>`;
 
-  const adoptedDisplay = `${(js.adoptedChildren ?? 0)}명`;
+  const adoptedDisplay = js.adoptedChildrenUnknown
+    ? `<span class="kpi-val unknown">확인불가</span>`
+    : `<span class="kpi-val">${(js.adoptedChildren ?? 0)}명</span>`;
 
   // 주택 현황 칩 (localizedNames 자동 연동)
   const vanillaHouseChips = VANILLA_DLC_HOUSES.map(h =>
@@ -4606,7 +4625,7 @@ function buildAllSpreads(data) {
           <div class="kpi-card"><span class="kpi-label">처치한 용</span><span class="kpi-val crimson">${(js.dragonsSlain ?? 0).toLocaleString()}마리</span></div>
           <div class="kpi-card"><span class="kpi-label">소지 골드</span><span class="kpi-val gold">${(js.gold ?? 0).toLocaleString()}G</span></div>
           <div class="kpi-card"><span class="kpi-label">현재 현상금</span>${bountyDisplay}</div>
-          <div class="kpi-card"><span class="kpi-label">입양 자녀</span><span class="kpi-val">${adoptedDisplay}</span></div>
+          <div class="kpi-card"><span class="kpi-label">입양 자녀</span>${adoptedDisplay}</div>
         </div>
       </div>
       <div class="page-footer-num">— ${pageNum++} —</div>
@@ -5369,7 +5388,7 @@ function buildPosterHtml(data) {
                 </div>
                 <div class="poster-meta-cell">
                   <strong class="poster-meta-label">입양자녀</strong>
-                  <span class="poster-meta-val">${js.adoptedChildren ?? 0}명</span>
+                  <span class="poster-meta-val">${js.adoptedChildrenUnknown ? "확인불가" : `${js.adoptedChildren ?? 0}명`}</span>
                 </div>
               </div>
             </div>
@@ -5410,7 +5429,7 @@ function buildPosterHtml(data) {
             </div>
           </div>
 
-<div class="poster-card" style="flex:1;">
+          <div class="poster-card" style="flex:1;">
             <span class="poster-card-title">대표 발견지 &amp; 탐험가 여정 일지</span>
             <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(235,220,190,0.58);padding:8px 12px;border-radius:6px;border:1px solid rgba(185,147,82,0.5);">
               <strong style="font-family:var(--font-title);font-size:18px;">🧭 ${esc(data.location.name)}</strong>
@@ -5424,7 +5443,6 @@ function buildPosterHtml(data) {
               ${(data.location.diary || []).map(p => `<p style="text-indent:0.5em;margin:0;">${esc(p)}</p>`).join("")}
               ${buildCompanionDiaryParagraphs(data).map(item => `<p class="${item.type === "ebony" ? "diary-p-ebony" : "diary-p-fallen"}" style="margin:0;">${esc(item.text)}</p>`).join("")}
             </div>
-          </div>           
           </div>
         </div>
       </div>
@@ -5808,5 +5826,4 @@ setTimeout(loadWebFontsAsync, 60);
 </script>
 </body>
 </html>
-<!-- ==================== [END OF PART 6 / 6] ==================== -->
-  
+<!-- ==================== [END OF PART 8 / 8] ==================== -->
