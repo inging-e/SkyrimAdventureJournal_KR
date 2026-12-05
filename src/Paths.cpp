@@ -443,7 +443,6 @@ namespace JournalPaths
                         PROPBAG2 opt{};
                         opt.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
                         VARIANT var{};
-                        VariantInit(&var);
                         var.vt = VT_R4;
                         var.fltVal = 0.82f;
                         props->Write(1, &opt, &var);
