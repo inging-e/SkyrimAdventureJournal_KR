@@ -3438,7 +3438,7 @@ namespace
         out << "====================================================================\n";
         out << "[AI 작성 지시사항 — 이 파일을 AI 채팅창에 올리고 '작성해줘'라고 입력하세요]\n";
         out << "====================================================================\n";
-        out << "아래의 [스카이림 모험 원본 데이터]를 읽고, 내 전용 HTML 모험 일기장(v2.4)에 불러올 JSON 데이터만 코드블록(```json ... ```)으로 작성해 줘.\n";
+        out << "아래의 [스카이림 모험 원본 데이터]를 읽고, 내 전용 HTML 모험 일기장(v1.0)에 불러올 JSON 데이터만 코드블록(```json ... ```)으로 작성해 줘.\n";
         out << "설명이나 인사말 없이 JSON 코드블록만 정확히 출력해.\n\n";
         out << "작성 규칙:\n";
         out << "1. 캐릭터 콘셉트 및 문체: 스카이림 전역을 누비는 모험가 콘셉트로 통일해.\n";
@@ -4293,7 +4293,7 @@ namespace
             WriteJournalPromptHeader(txt, isFemale);
 
             txt << "====================================================================\n";
-            txt << "[스카이림 모험 원본 데이터 v2.2.3]\n";
+            txt << "[스카이림 모험 원본 데이터 v1.0]\n";
             txt << "기록 시각: " << GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S") << " (" << triggerReason << ")\n";
             txt << "====================================================================\n\n";
 
@@ -4455,7 +4455,7 @@ namespace
 
         std::ostringstream js;
         js << "{\n";
-        js << "  \"version\": \"2.2.3\",\n";
+        js << "  \"version\": \"1.0\",\n";
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
@@ -5183,7 +5183,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);
     InitializeLogging();
 
-    SKSE::log::info("SkyrimAdventureJournal v2.2.3 loaded!");
+    SKSE::log::info("SkyrimAdventureJournal v1.0 loaded!");
 
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kSerializationUniqueID);
