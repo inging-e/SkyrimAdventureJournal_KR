@@ -91,5 +91,5 @@ jobs:
       - name: Upload SkyrimAdventureJournal (SE+AE Universal)
         uses: actions/upload-artifact@v4
         with:
-          name: SkyrimAdventureJournal-v2.2.1-Universal
+          name: SkyrimAdventureJournal-v1.0-Universal
           path: dist/
