@@ -1,1 +1,1 @@
-# SkyrimAdventureJournal_v2_GitHub
+# SkyrimAdventureJournal_v1_GitHub
