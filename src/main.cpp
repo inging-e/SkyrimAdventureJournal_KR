@@ -1,5 +1,5 @@
 // ============================================================================
-// SkyrimAdventureJournal - src/main.cpp (v2.2.3) [Part 1 / 8]
+// SkyrimAdventureJournal - src/main.cpp (v2.2.3) [Part 1 / 10]
 // ============================================================================
 #include "PCH.h"
 #include "Paths.h"
@@ -18,11 +18,13 @@ namespace
     constexpr std::uint32_t kRecordExtraCounters = 0x45434E54U;    // ECNT (v2.1)
     constexpr std::uint32_t kRecordEbonyBlade = 0x45424C44U;       // EBLD (v2.2.3+)
     constexpr std::uint32_t kRecordFallenCompanions = 0x46434D50U; // FCMP (v2.2.3+)
+    constexpr std::uint32_t kRecordRealDay = 0x52444159U;          // RDAY (v2.2.3+: 오전 5시 기준 실날짜·하루 묶음)
 
     // 장기 회차(100~300시간) 코세이브 비대화 및 PrismaUI Invoke 프리징 방지 상한
     constexpr std::size_t kMaxChronicleEntries = 2000;
     constexpr std::int64_t kToggleDebounceMs = 220;
     constexpr std::int64_t kMenuSyncCooldownMs = 300;
+    constexpr int kBusinessDayCutoffHour = 5; // 오전 05:00 기준 하루 전환
     constexpr RE::FormID kEbonyBladeFormID = 0x0004A38F; // Skyrim.esm DA08EbonyBlade
 
     struct SkillEntry
@@ -250,9 +252,12 @@ namespace
         std::mutex mtx;
         bool sessionInitialized = false;
         bool loadedFromCosave = false;
+        bool realDayLoadedFromCosave = false;
         std::string sessionStamp;
 
-        // Per-session diff tracking
+        // Per-business-day diff tracking (오전 5시 기준 하루 단위로 RDAY 코세이브에 보존)
+        std::string firstRealDayKey;  // 첫 시작 영업일 ("YYYY-MM-DD")
+        std::string activeRealDayKey; // 현재 누적 중인 영업일 ("YYYY-MM-DD")
         std::unordered_set<RE::FormID> sessionStartVisibleQuests;
         std::unordered_set<RE::FormID> sessionStartCompletedQuests;
         std::vector<std::string> sessionDiscoveredLocations;
@@ -292,10 +297,10 @@ namespace
     std::atomic<std::int64_t> g_lastMenuSyncMs{ 0 };
     std::mutex g_hotkeyMtx;
     JournalPaths::HotkeyConfig g_hotkeyCfg{};
-// ==================== [END OF PART 1 / 8] ====================
-// ==================== [START OF PART 2 / 8] ====================
+// ==================== [END OF PART 1 / 10] ====================
+// ==================== [START OF PART 2 / 10] ====================
     // --------------------------------------------------------
-    // Utility helpers
+    // Utility helpers (시간 · 오전 5시 기준 영업일 · 문자열 · 필터)
     // --------------------------------------------------------
     std::int64_t GetSteadyNowMs()
     {
@@ -323,6 +328,64 @@ namespace
         std::ostringstream oss;
         oss << std::put_time(&localTm, fmt);
         return oss.str();
+    }
+
+    // 오전 05:00 기준 영업일 키 ("YYYY-MM-DD") 반환 (새벽 00:00~04:59는 전날로 묶음)
+    std::string GetBusinessDayKey()
+    {
+        auto shifted = std::chrono::system_clock::now() - std::chrono::hours(kBusinessDayCutoffHour);
+        std::time_t tt = std::chrono::system_clock::to_time_t(shifted);
+        std::tm localTm{};
+        localtime_s(&localTm, &tt);
+        std::ostringstream oss;
+        oss << std::put_time(&localTm, "%Y-%m-%d");
+        return oss.str();
+    }
+
+    // "YYYY-MM-DD" -> "YY/MM/DD"
+    std::string FormatShortDateYYMMDD(const std::string& ymd)
+    {
+        if (ymd.size() >= 10 && ymd[4] == '-' && ymd[7] == '-') {
+            return ymd.substr(2, 2) + "/" + ymd.substr(5, 2) + "/" + ymd.substr(8, 2);
+        }
+        return "";
+    }
+
+    // 그레고리력 "YYYY-MM-DD" -> 절대 일수 (윤년·월말·서머타임 오차 0)
+    bool ParseDateKeyToDays(const std::string& ymd, std::int64_t& outDays)
+    {
+        if (ymd.size() < 10 || ymd[4] != '-' || ymd[7] != '-') {
+            return false;
+        }
+        try {
+            std::int64_t y = std::stoll(ymd.substr(0, 4));
+            unsigned m = static_cast<unsigned>(std::stoul(ymd.substr(5, 2)));
+            unsigned d = static_cast<unsigned>(std::stoul(ymd.substr(8, 2)));
+            if (m < 1 || m > 12 || d < 1 || d > 31) {
+                return false;
+            }
+            y -= (m <= 2) ? 1 : 0;
+            const std::int64_t era = (y >= 0 ? y : y - 399) / 400;
+            const unsigned yoe = static_cast<unsigned>(y - era * 400);
+            const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+            const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            outDays = era * 146097 + static_cast<std::int64_t>(doe) - 719468;
+            return true;
+        } catch (...) {
+            return false;
+        }
+    }
+
+    // 첫 시작 영업일 대비 달력 경과일 (1일차부터 시작, 시계 역행 시 최소 1 방어)
+    int ComputeRealDayNumber(const std::string& firstDayKey, const std::string& currentDayKey)
+    {
+        std::int64_t firstD = 0;
+        std::int64_t curD = 0;
+        if (!ParseDateKeyToDays(firstDayKey, firstD) || !ParseDateKeyToDays(currentDayKey, curD)) {
+            return 1;
+        }
+        std::int64_t diff = curD - firstD;
+        return (diff >= 0) ? static_cast<int>(diff + 1) : 1;
     }
 
     std::string GetInGameDateString(int* outDaysPassed = nullptr, std::uint32_t* outYear = nullptr)
@@ -776,7 +839,8 @@ namespace
             return AdventureCategory::Side;
         }
     }
-
+// ==================== [END OF PART 2 / 10] ====================
+// ==================== [START OF PART 3 / 10] ====================
     bool IsOfficialEsmSource(const std::string& srcLow)
     {
         return srcLow == "skyrim.esm" ||
@@ -1005,8 +1069,7 @@ namespace
 
         return nameStr;
     }
-// ==================== [END OF PART 2 / 8] ====================
-// ==================== [START OF PART 3 / 8] ====================
+
     // --------------------------------------------------------
     // Compile-safe & SEH-protected helpers (SE 1.5.97 + AE safe)
     // 주의: __try 함수 내부에는 C++ 소멸자 객체를 두지 않고 noinline 헬퍼로 분리 (MSVC C2712 방지)
@@ -1326,7 +1389,8 @@ namespace
             return false;
         }
     }
-
+// ==================== [END OF PART 3 / 10] ====================
+// ==================== [START OF PART 4 / 10] ====================
     template <class WordT>
     bool IsWordKnownCompileSafe(WordT* a_word)
     {
@@ -1729,8 +1793,8 @@ namespace
             return false;
         }
     }
-// ==================== [END OF PART 3 / 8] ====================
-// ==================== [START OF PART 4 / 8] ====================
+// ==================== [END OF PART 4 / 10] ====================
+// ==================== [START OF PART 5 / 10] ====================
     // --------------------------------------------------------
     // Skyrim Skill Uncapper INI 읽기 전용 파싱 (스킬캡 유동 감지, 미설치 시 바닐라 100 폴백)
     // --------------------------------------------------------
@@ -2337,8 +2401,8 @@ namespace
         }
         return "";
     }
-// ==================== [END OF PART 4 / 8] ====================
-// ==================== [START OF PART 5 / 8] ====================
+// ==================== [END OF PART 5 / 10] ====================
+// ==================== [START OF PART 6 / 10] ====================
     // --------------------------------------------------------
     // Quest sync (메인 스레드에서 게임 데이터 수집 후 짧은 락으로 상태 반영)
     // a_allowCurrentLocation == false (세이브/스냅샷 시점): 캐시 없는 지연 감지 퀘스트에 현재 위치 덮어쓰기 방지
@@ -2449,7 +2513,7 @@ namespace
     }
 
     // --------------------------------------------------------
-    // SKSE Cosave Serialization helpers
+    // SKSE Cosave Serialization helpers (기존 9종 유지 + 신규 RDAY 추가)
     // --------------------------------------------------------
     bool WriteString(SKSE::SerializationInterface* a_intfc, const std::string& str)
     {
@@ -2485,6 +2549,10 @@ namespace
         std::lock_guard<std::mutex> lock(g_state.mtx);
         g_state.sessionInitialized = false;
         g_state.loadedFromCosave = false;
+        g_state.realDayLoadedFromCosave = false;
+        g_state.sessionStamp.clear();
+        g_state.firstRealDayKey.clear();
+        g_state.activeRealDayKey.clear();
         g_state.sessionStartVisibleQuests.clear();
         g_state.sessionStartCompletedQuests.clear();
         g_state.sessionDiscoveredLocations.clear();
@@ -2595,18 +2663,54 @@ namespace
             }
         }
 
-        SKSE::log::info("Cosave saved: chronicle={}, seenQuests={}, accepted={}, stats={}, ebony={}, fallen={}",
+        if (a_intfc->OpenRecord(kRecordRealDay, kSerializationVersion)) {
+            WriteString(a_intfc, g_state.firstRealDayKey);
+            WriteString(a_intfc, g_state.activeRealDayKey);
+            a_intfc->WriteRecordData(&g_state.sessionRadiantMiscCompletions, sizeof(g_state.sessionRadiantMiscCompletions));
+
+            std::uint32_t visCount = static_cast<std::uint32_t>(g_state.sessionStartVisibleQuests.size());
+            a_intfc->WriteRecordData(&visCount, sizeof(visCount));
+            for (RE::FormID id : g_state.sessionStartVisibleQuests) {
+                a_intfc->WriteRecordData(&id, sizeof(id));
+            }
+
+            std::uint32_t compCount = static_cast<std::uint32_t>(g_state.sessionStartCompletedQuests.size());
+            a_intfc->WriteRecordData(&compCount, sizeof(compCount));
+            for (RE::FormID id : g_state.sessionStartCompletedQuests) {
+                a_intfc->WriteRecordData(&id, sizeof(id));
+            }
+
+            std::uint32_t locCount = static_cast<std::uint32_t>(g_state.sessionDiscoveredLocations.size());
+            a_intfc->WriteRecordData(&locCount, sizeof(locCount));
+            for (const auto& loc : g_state.sessionDiscoveredLocations) {
+                WriteString(a_intfc, loc);
+            }
+        }
+
+        SKSE::log::info("Cosave saved: chronicle={}, seenQuests={}, accepted={}, stats={}, ebony={}, fallen={}, realDay={}/{} (todayLocs={})",
             g_state.chronicle.size(),
             g_state.recordedCompletedQuests.size(),
             g_state.recordedAcceptedQuests.size(),
             g_state.trackedStats.size(),
             g_state.ebonyBladeKills,
-            g_state.fallenCompanions.size());
+            g_state.fallenCompanions.size(),
+            g_state.firstRealDayKey,
+            g_state.activeRealDayKey,
+            g_state.sessionDiscoveredLocations.size());
     }
 
     void OnSerializationLoad(SKSE::SerializationInterface* a_intfc)
     {
         std::lock_guard<std::mutex> lock(g_state.mtx);
+
+        g_state.realDayLoadedFromCosave = false;
+        g_state.firstRealDayKey.clear();
+        g_state.activeRealDayKey.clear();
+        g_state.sessionStartVisibleQuests.clear();
+        g_state.sessionStartCompletedQuests.clear();
+        g_state.sessionDiscoveredLocations.clear();
+        g_state.sessionDiscoveredSet.clear();
+        g_state.sessionRadiantMiscCompletions = 0;
 
         g_state.chronicle.clear();
         g_state.recordedCompletedQuests.clear();
@@ -2749,18 +2853,73 @@ namespace
                     }
                     anyLoaded = true;
                 }
+            } else if (type == kRecordRealDay) {
+                std::string firstKey;
+                std::string activeKey;
+                std::uint32_t sessMisc = 0;
+                if (ReadString(a_intfc, firstKey) &&
+                    ReadString(a_intfc, activeKey) &&
+                    a_intfc->ReadRecordData(&sessMisc, sizeof(sessMisc))) {
+                    g_state.firstRealDayKey = std::move(firstKey);
+                    g_state.activeRealDayKey = std::move(activeKey);
+                    g_state.sessionRadiantMiscCompletions = sessMisc;
+
+                    std::uint32_t visCount = 0;
+                    if (a_intfc->ReadRecordData(&visCount, sizeof(visCount)) && visCount < 100000) {
+                        for (std::uint32_t i = 0; i < visCount; ++i) {
+                            RE::FormID oldId = 0, newId = 0;
+                            if (!a_intfc->ReadRecordData(&oldId, sizeof(oldId))) {
+                                break;
+                            }
+                            if (a_intfc->ResolveFormID(oldId, newId)) {
+                                g_state.sessionStartVisibleQuests.insert(newId);
+                            }
+                        }
+                    }
+
+                    std::uint32_t compCount = 0;
+                    if (a_intfc->ReadRecordData(&compCount, sizeof(compCount)) && compCount < 100000) {
+                        for (std::uint32_t i = 0; i < compCount; ++i) {
+                            RE::FormID oldId = 0, newId = 0;
+                            if (!a_intfc->ReadRecordData(&oldId, sizeof(oldId))) {
+                                break;
+                            }
+                            if (a_intfc->ResolveFormID(oldId, newId)) {
+                                g_state.sessionStartCompletedQuests.insert(newId);
+                            }
+                        }
+                    }
+
+                    std::uint32_t locCount = 0;
+                    if (a_intfc->ReadRecordData(&locCount, sizeof(locCount)) && locCount < 100000) {
+                        g_state.sessionDiscoveredLocations.reserve(locCount);
+                        for (std::uint32_t i = 0; i < locCount; ++i) {
+                            std::string loc;
+                            if (!ReadString(a_intfc, loc)) {
+                                break;
+                            }
+                            if (g_state.sessionDiscoveredSet.insert(loc).second) {
+                                g_state.sessionDiscoveredLocations.push_back(std::move(loc));
+                            }
+                        }
+                    }
+
+                    g_state.realDayLoadedFromCosave = !g_state.activeRealDayKey.empty();
+                    anyLoaded = true;
+                }
             }
         }
 
         g_state.loadedFromCosave = anyLoaded;
-        SKSE::log::info("Cosave loaded: anyLoaded={}, chronicle={}, stats={}, ebony={}, fallen={}",
+        SKSE::log::info("Cosave loaded: anyLoaded={}, chronicle={}, stats={}, ebony={}, fallen={}, rday={} ({}/{})",
             anyLoaded, g_state.chronicle.size(), g_state.trackedStats.size(),
-            g_state.ebonyBladeKills, g_state.fallenCompanions.size());
+            g_state.ebonyBladeKills, g_state.fallenCompanions.size(),
+            g_state.realDayLoadedFromCosave, g_state.firstRealDayKey, g_state.activeRealDayKey);
     }
-// ==================== [END OF PART 5 / 8] ====================
-// ==================== [START OF PART 6 / 8] ====================
+// ==================== [END OF PART 6 / 10] ====================
+// ==================== [START OF PART 7 / 10] ====================
     // --------------------------------------------------------
-    // Session init & real-time event listeners (스레드 안전 설계)
+    // Session init & real-time event listeners (오전 5시 기준 하루 묶음 + 스레드 안전 설계)
     // --------------------------------------------------------
     void CaptureSessionStart(bool isNewGame)
     {
@@ -2785,29 +2944,48 @@ namespace
         }
 
         std::string dateStr = GetInGameDateString();
-        std::string stamp = GetCurrentRealTimestamp("%Y-%m-%d_%H%M");
+        std::string todayKey = GetBusinessDayKey();
+        bool resumedSameDay = false;
+        std::string logFirstKey;
+        std::size_t logTodayLocs = 0;
 
         {
             std::lock_guard<std::mutex> lock(g_state.mtx);
             g_state.sessionInitialized = true;
-            g_state.sessionStamp = std::move(stamp);
-            g_state.sessionStartVisibleQuests.clear();
-            g_state.sessionStartCompletedQuests.clear();
-            g_state.sessionDiscoveredLocations.clear();
-            g_state.sessionDiscoveredSet.clear();
-            g_state.sessionRadiantMiscCompletions = 0;
+            g_state.sessionStamp = todayKey;
             g_state.pendingQuestContexts.clear();
             g_state.recordedDeadCompanionRefs.clear();
 
-            for (RE::FormID fid : visibleIds) {
-                g_state.sessionStartVisibleQuests.insert(fid);
-                if (!g_state.loadedFromCosave) {
-                    g_state.recordedAcceptedQuests.insert(fid);
+            if (isNewGame || g_state.firstRealDayKey.empty()) {
+                g_state.firstRealDayKey = todayKey;
+            }
+
+            // 같은 영업일(오전 05:00 기준) 내 재접속·CTD 복구: 코세이브의 오늘 누적 기록 유지
+            resumedSameDay = !isNewGame &&
+                             g_state.realDayLoadedFromCosave &&
+                             (g_state.activeRealDayKey == todayKey);
+
+            if (!resumedSameDay) {
+                g_state.activeRealDayKey = todayKey;
+                g_state.sessionStartVisibleQuests.clear();
+                g_state.sessionStartCompletedQuests.clear();
+                g_state.sessionDiscoveredLocations.clear();
+                g_state.sessionDiscoveredSet.clear();
+                g_state.sessionRadiantMiscCompletions = 0;
+
+                for (RE::FormID fid : visibleIds) {
+                    g_state.sessionStartVisibleQuests.insert(fid);
+                }
+                for (RE::FormID fid : completedIds) {
+                    g_state.sessionStartCompletedQuests.insert(fid);
                 }
             }
-            for (RE::FormID fid : completedIds) {
-                g_state.sessionStartCompletedQuests.insert(fid);
-                if (!g_state.loadedFromCosave) {
+
+            if (!g_state.loadedFromCosave) {
+                for (RE::FormID fid : visibleIds) {
+                    g_state.recordedAcceptedQuests.insert(fid);
+                }
+                for (RE::FormID fid : completedIds) {
                     g_state.recordedCompletedQuests.insert(fid);
                 }
             }
@@ -2828,13 +3006,16 @@ namespace
                     AppendChronicleLocked(std::move(startEntry));
                 }
             }
+
+            logFirstKey = g_state.firstRealDayKey;
+            logTodayLocs = g_state.sessionDiscoveredLocations.size();
         }
 
         // 세이브 로드 직후 현재 동행 중인 동료 FormID 기억 (적대화 후 사망 추적용)
         RefreshKnownCompanionsOnMainThread();
 
-        SKSE::log::info("Session start captured: newGame={}, cosaveLoaded={}, chronicle={}",
-            isNewGame, g_state.loadedFromCosave, g_state.chronicle.size());
+        SKSE::log::info("Session start captured: newGame={}, cosaveLoaded={}, resumedSameDay={}, realDay={}/{} (todayLocs={}), chronicle={}",
+            isNewGame, g_state.loadedFromCosave, resumedSameDay, logFirstKey, todayKey, logTodayLocs, g_state.chronicle.size());
     }
 
     void HandleQuestStageOnMainThread(RE::FormID a_formID)
@@ -3270,12 +3451,12 @@ namespace
         out << "3. character.title(이명)과 titleDesc(이명 해설): 가장 높은 상위 스킬 2개(또는 100/만렙 도달 스킬들)를 조합해 멋스러운 이명과 2~3문장 해설을 써줘.\n";
         out << "4. factions(세력 관계): 설치되어 감지된 세력만 반영하고(미설치 모드 세력은 넣지 마), 각 세력 NPC가 주인공을 평가하는 회자체로 comment(70자 이내)와 speaker를 작성해.\n";
         out << "5. location.note(여정의 메모) & location.diary(탐험가 여정 일지 3문단 배열): 이번 발견지·동행 동료·장비·완료/수주 모험을 자연스럽게 엮어 3개 문단으로 써줘.\n";
-        out << "6. 원본 데이터의 installedDlc, installedMods, localizedNames, character(combatStats/equipment/blessings 포함), journeyStats, housing, skills, collections, adventures, rumorFlags, achievementProgress, achievementStates, ebonyBlade, fallenCompanions, chronicle 수치는 누락 없이 그대로 유지해.\n";
+        out << "6. 원본 데이터의 realDate, realDay, installedDlc, installedMods, localizedNames, character(combatStats/equipment/blessings 포함), journeyStats, housing, skills, collections, adventures, rumorFlags, achievementProgress, achievementStates, ebonyBlade, fallenCompanions, chronicle 수치는 누락 없이 그대로 유지해.\n";
         out << "   (출력 폴더에 {캐릭터명}_ai.json 으로 저장해 두면 인게임 책자(F8)에도 AI 감성 문구가 자동 연동됩니다!)\n\n";
         out << "====================================================================\n\n";
     }
-// ==================== [END OF PART 6 / 8] ====================
-// ==================== [START OF PART 7 / 8] ====================
+// ==================== [END OF PART 7 / 10] ====================
+// ==================== [START OF PART 8 / 10] ====================
     SnapshotResult BuildJournalSnapshot(const char* triggerReason, bool buildTxt)
     {
         SnapshotResult res{};
@@ -3293,6 +3474,8 @@ namespace
         SyncQuestChangesOnMainThread(false);
 
         // g_state에서 필요한 데이터만 짧은 락으로 스냅샷 복사 -> 이후 엔진 조회는 100% 락 프리
+        std::string firstRealDayKeyCopy;
+        std::string activeRealDayKeyCopy;
         std::unordered_set<RE::FormID> startVisibleQuests;
         std::unordered_set<RE::FormID> startCompletedQuests;
         std::vector<std::string> sessionDiscoveredLocs;
@@ -3309,6 +3492,8 @@ namespace
 
         {
             std::lock_guard<std::mutex> lock(g_state.mtx);
+            firstRealDayKeyCopy = g_state.firstRealDayKey;
+            activeRealDayKeyCopy = g_state.activeRealDayKey;
             startVisibleQuests = g_state.sessionStartVisibleQuests;
             startCompletedQuests = g_state.sessionStartCompletedQuests;
             sessionDiscoveredLocs = g_state.sessionDiscoveredLocations;
@@ -3323,6 +3508,15 @@ namespace
             ebonyBladeVictimsCopy = g_state.ebonyBladeVictims;
             fallenCompanionsCopy = g_state.fallenCompanions;
         }
+
+        if (activeRealDayKeyCopy.empty()) {
+            activeRealDayKeyCopy = GetBusinessDayKey();
+        }
+        if (firstRealDayKeyCopy.empty()) {
+            firstRealDayKeyCopy = activeRealDayKeyCopy;
+        }
+        std::string realDateStr = FormatShortDateYYMMDD(activeRealDayKeyCopy);
+        int realDayNum = ComputeRealDayNumber(firstRealDayKeyCopy, activeRealDayKeyCopy);
 
         SkillCapConfig skillCapCopy{};
         {
@@ -3754,7 +3948,8 @@ namespace
                 hofTccTotal += e.total;
             }
         }
-
+// ==================== [END OF PART 8 / 10] ====================
+// ==================== [START OF PART 9 / 10] ====================
         // 9. Housing 17종 (SEH-safe Inventory Keys + DLC/CC Quests)
         bool vanillaHouses5[5] = { false, false, false, false, false };
         int statGold = 0;
@@ -4089,8 +4284,7 @@ namespace
             AdventureCategory::Side,
             AdventureCategory::Misc
         };
-// ==================== [END OF PART 7 / 8] ====================
-// ==================== [START OF PART 8 / 8] ====================
+
         // --------------------------------------------------------
         // Build TXT output (only when exporting to file)
         // --------------------------------------------------------
@@ -4107,7 +4301,9 @@ namespace
             txt << "- 캐릭터 이름: " << playerName << " (" << (isFemale ? "여" : "남") << ")\n";
             txt << "- 종족: " << raceName << "\n";
             txt << "- 레벨: " << level << "\n";
-            txt << "- 날짜: " << gameDateStr << " (제 " << daysPassed << "일차)\n";
+            txt << "- 날짜: " << gameDateStr;
+            if (!realDateStr.empty()) txt << " (" << realDateStr << ")";
+            txt << " (제 " << daysPassed << "일차 / 실 " << realDayNum << "일차)\n";
             txt << "- 현재 위치: " << currentLoc << "\n";
             if (sortedSkills.size() >= 2) {
                 txt << "- 가장 높은 스킬 2개: " << sortedSkills[0].name << "(" << sortedSkills[0].baseVal << ") + "
@@ -4246,7 +4442,8 @@ namespace
 
             res.txtContent = txt.str();
         }
-
+// ==================== [END OF PART 9 / 10] ====================
+// ==================== [START OF PART 10 / 10] ====================
         // --------------------------------------------------------
         // Build structured JSON output (100% aligned with HTML v2.4)
         // --------------------------------------------------------
@@ -4262,6 +4459,8 @@ namespace
         js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
         js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
         js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
+        js << "  \"realDate\": \"" << EscapeJson(realDateStr) << "\",\n";
+        js << "  \"realDay\": " << realDayNum << ",\n";
         js << "  \"dayLabel\": \"제 " << daysPassed << "일차\",\n";
         js << "  \"waxDate\": \"4E " << gameYear << "\",\n";
 
@@ -4596,7 +4795,7 @@ namespace
                 stamp = g_state.sessionStamp;
             }
             if (stamp.empty()) {
-                stamp = GetCurrentRealTimestamp("%Y-%m-%d_%H%M");
+                stamp = GetBusinessDayKey();
             }
             std::string txtNameUtf8 = stamp + "_" + snap.safePlayerName + "_여행기.txt";
             std::string jsonNameUtf8 = snap.safePlayerName + "_journal_data.json";
@@ -5000,4 +5199,4 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
     return true;
 }
-// ==================== [END OF PART 8 / 8] ====================
+// ==================== [END OF PART 10 / 10] ====================
