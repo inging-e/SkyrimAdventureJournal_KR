@@ -308,7 +308,7 @@ namespace
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
-    std::filesystem::path GetOutputDirectorySafe()
+std::filesystem::path GetOutputDirectorySafe()
     {
         try {
             if (auto logDir = SKSE::log::log_directory(); logDir.has_value()) {
@@ -317,6 +317,17 @@ namespace
         } catch (...) {
         }
         return JournalPaths::GetOutputDirectory();
+    }
+
+    std::filesystem::path GetSavesDirectorySafe()
+    {
+        try {
+            if (auto logDir = SKSE::log::log_directory(); logDir.has_value()) {
+                return JournalPaths::GetSavesDirectory(*logDir);
+            }
+        } catch (...) {
+        }
+        return JournalPaths::GetSavesDirectory();
     }
 
     std::string GetCurrentRealTimestamp(const char* fmt)
@@ -753,15 +764,15 @@ namespace
         return ContainsAny(low, kBadQuestPatterns);
     }
 
-    bool IsBlockedQuestSource(RE::TESQuest* quest)
+bool IsBlockedQuestSource(RE::TESQuest* quest)
     {
         std::string src = ToLowerAscii(GetSourceFileName(quest));
         static const std::vector<const char*> kBadSources = {
             "ostim", "ocum", "oinflation", "ovirginity", "osmp", "osound", "osa.esm",
             "sexlab", "amorousadventures", "aa_ostim", "moreadventuresforostim",
             "beeingfemale", "slavetats", "slal", "schlong", "sos", "vsuframework",
-            "nwsfollowerframework", "biggie traits", "traits autopop",
-            "the book of origins", "smartharvest", "dress up lovers", "skyrimoutfitsystem",
+            "nwsfollowerframework", "traits autopop",
+            "smartharvest", "dress up lovers", "skyrimoutfitsystem",
             "sunhelm"
         };
         return ContainsAny(src, kBadSources);
@@ -789,16 +800,68 @@ namespace
         return false;
     }
 
+    bool HasActiveDisplayedObjective(RE::TESQuest* quest)
+    {
+        if (!quest) {
+            return false;
+        }
+        for (auto* obj : quest->objectives) {
+            if (!obj) {
+                continue;
+            }
+            if (obj->state.get() != RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
+                continue;
+            }
+            const char* text = obj->displayText.c_str();
+            if (text && text[0] != '\0' && !IsBlockedQuestName(text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::string GetQuestDisplayTitle(RE::TESQuest* quest)
+    {
+        if (!quest) {
+            return "";
+        }
+        const char* name = quest->GetName();
+        if (name && name[0] != '\0') {
+            return SanitizeObjectiveText(name);
+        }
+        for (auto* obj : quest->objectives) {
+            if (!obj) {
+                continue;
+            }
+            if (obj->state.get() != RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
+                continue;
+            }
+            const char* text = obj->displayText.c_str();
+            if (text && text[0] != '\0' && !IsBlockedQuestName(text)) {
+                return SanitizeObjectiveText(text);
+            }
+        }
+        return "";
+    }
+
     bool IsJournalVisibleActive(RE::TESQuest* quest)
     {
         if (!quest || !quest->IsRunning() || quest->IsCompleted()) {
             return false;
         }
-        const char* name = quest->GetName();
-        if (!name || name[0] == '\0') {
+        if (IsBlockedQuestSource(quest)) {
             return false;
         }
-        if (IsBlockedQuestSource(quest) || IsBlockedQuestName(name)) {
+        const char* name = quest->GetName();
+        if (!name || name[0] == '\0') {
+            auto qType = quest->GetType();
+            if (qType == RE::QUEST_DATA::Type::kMiscellaneous ||
+                qType == RE::QUEST_DATA::Type::kNone) {
+                return HasActiveDisplayedObjective(quest);
+            }
+            return false;
+        }
+        if (IsBlockedQuestName(name)) {
             return false;
         }
         return HasDisplayedObjective(quest);
@@ -2427,7 +2490,7 @@ namespace
         const auto& questArr = dataHandler->GetFormArray<RE::TESQuest>();
         rows.reserve(256);
 
-        for (auto* quest : questArr) {
+for (auto* quest : questArr) {
             if (!quest) {
                 continue;
             }
@@ -2436,12 +2499,16 @@ namespace
             if (!act && !comp) {
                 continue;
             }
+            std::string cleanName = GetQuestDisplayTitle(quest);
+            if (cleanName.empty()) {
+                continue;
+            }
             rows.push_back({
                 quest->GetFormID(),
                 act,
                 comp,
                 ClassifyQuest(quest),
-                SanitizeObjectiveText(quest->GetName())
+                std::move(cleanName)
             });
         }
 
@@ -3050,8 +3117,11 @@ namespace
             return;
         }
 
-        auto cat = ClassifyQuest(quest);
-        std::string cleanName = SanitizeObjectiveText(quest->GetName());
+auto cat = ClassifyQuest(quest);
+        std::string cleanName = GetQuestDisplayTitle(quest);
+        if (cleanName.empty()) {
+            return;
+        }
         std::string dateStr = GetInGameDateString();
         std::string locName;
         std::string srcName;
@@ -3625,7 +3695,7 @@ namespace
                 }
             }
 
-            bool visibleActive = IsJournalVisibleActive(quest);
+bool visibleActive = IsJournalVisibleActive(quest);
             bool realCompleted = IsRealCompletedQuest(quest);
             if (!visibleActive && !realCompleted) {
                 continue;
@@ -3634,7 +3704,12 @@ namespace
             auto cat = ClassifyQuest(quest);
             auto& bucket = buckets[cat];
             RE::FormID fid = quest->GetFormID();
-            std::string nameStr = SanitizeObjectiveText(quest->GetName());
+            const char* rawQuestName = quest->GetName();
+            bool hasQuestTitle = (rawQuestName && rawQuestName[0] != '\0');
+            std::string nameStr = hasQuestTitle ? SanitizeObjectiveText(rawQuestName) : GetQuestDisplayTitle(quest);
+            if (nameStr.empty()) {
+                continue;
+            }
 
             if (realCompleted) {
                 std::string nmLow = ToLowerAscii(nameStr);
@@ -3672,27 +3747,52 @@ namespace
                 }
             }
             if (visibleActive) {
-                QuestSummary qs;
-                qs.name = nameStr;
-                qs.sourceMod = GetSourceFileName(quest);
-                for (auto* obj : quest->objectives) {
-                    if (!obj) {
-                        continue;
+                if (!hasQuestTitle && cat == AdventureCategory::Misc) {
+                    for (auto* obj : quest->objectives) {
+                        if (!obj || obj->state.get() != RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
+                            continue;
+                        }
+                        const char* text = obj->displayText.c_str();
+                        if (!text || text[0] == '\0' || IsBlockedQuestName(text)) {
+                            continue;
+                        }
+                        std::string cleanObj = SanitizeObjectiveText(text);
+                        bool dup = false;
+                        for (const auto& existing : bucket.activeQuests) {
+                            if (existing.name == cleanObj) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (!dup) {
+                            QuestSummary qs;
+                            qs.name = std::move(cleanObj);
+                            qs.sourceMod = GetSourceFileName(quest);
+                            bucket.activeQuests.push_back(std::move(qs));
+                        }
                     }
-                    const char* text = obj->displayText.c_str();
-                    if (!text || text[0] == '\0') {
-                        continue;
+                } else {
+                    QuestSummary qs;
+                    qs.name = nameStr;
+                    qs.sourceMod = GetSourceFileName(quest);
+                    for (auto* obj : quest->objectives) {
+                        if (!obj) {
+                            continue;
+                        }
+                        const char* text = obj->displayText.c_str();
+                        if (!text || text[0] == '\0') {
+                            continue;
+                        }
+                        auto st = obj->state.get();
+                        if (st == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
+                            qs.activeObjectives.emplace_back(SanitizeObjectiveText(text));
+                        } else if (st == RE::QUEST_OBJECTIVE_STATE::kCompletedDisplayed) {
+                            qs.completedObjectives.emplace_back(SanitizeObjectiveText(text));
+                        }
                     }
-                    auto st = obj->state.get();
-                    if (st == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
-                        qs.activeObjectives.emplace_back(SanitizeObjectiveText(text));
-                    } else if (st == RE::QUEST_OBJECTIVE_STATE::kCompletedDisplayed) {
-                        qs.completedObjectives.emplace_back(SanitizeObjectiveText(text));
-                    }
+                    bucket.activeQuests.push_back(std::move(qs));
                 }
-                bucket.activeQuests.push_back(std::move(qs));
             }
-        }
 
         auto findQuest = [&](const char* edidLow) -> RE::TESQuest* {
             auto it = questByEdid.find(edidLow);
@@ -3734,8 +3834,9 @@ namespace
         std::string gameDateStr = GetInGameDateString(&daysPassed, &gameYear);
         std::string currentLoc = GetCurrentPlayerLocationName();
 
-        // Optional auto-portrait (cached & size-limited in Paths.cpp)
+// Optional auto-portrait (1순위: 사용자 지정 초상화 -> 2순위: 현재 캐릭터 최신 .ess 세이브 썸네일)
         std::string portraitDataUrl;
+        std::string saveScreenshotDataUrl;
         bool enableAutoPortrait = true;
         {
             std::lock_guard<std::mutex> lock(g_hotkeyMtx);
@@ -3746,6 +3847,13 @@ namespace
             portraitDataUrl = JournalPaths::LoadPortraitDataUrl(GetOutputDirectorySafe(), safePlayerName, &portraitTooLarge);
             if (portraitTooLarge) {
                 SKSE::log::warn("Portrait image exceeds 1.5MB limit; skipped to prevent UI hitch.");
+            }
+            if (portraitDataUrl.empty()) {
+                bool shotTooLarge = false;
+                saveScreenshotDataUrl = JournalPaths::LoadLatestSaveScreenshotDataUrl(GetSavesDirectorySafe(), playerName, &shotTooLarge);
+                if (shotTooLarge) {
+                    SKSE::log::warn("Save screenshot exceeds 512KB limit; skipped to prevent UI hitch.");
+                }
             }
         }
 
@@ -4516,8 +4624,11 @@ namespace
             js << "\"" << EscapeJson(cappedSkills[i]) << "\"";
         }
         js << "],\n";
-        if (!portraitDataUrl.empty()) {
+if (!portraitDataUrl.empty()) {
             js << "    \"portraitBase64\": \"" << EscapeJson(portraitDataUrl) << "\",\n";
+        }
+        if (!saveScreenshotDataUrl.empty()) {
+            js << "    \"saveScreenshotBase64\": \"" << EscapeJson(saveScreenshotDataUrl) << "\",\n";
         }
         js << "    \"combatStats\": {\n";
         js << "      \"attackDamage\": " << attackDamage << ",\n";
