@@ -1,12 +1,21 @@
+// ============================================================================
+// SkyrimAdventureJournal - src/Paths.cpp [Part 1 / 4]
+// ============================================================================
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
 #include <ShlObj.h>
+#include <objbase.h>
+#include <wincodec.h>
+
+#pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "ole32.lib")
 
 #include "Paths.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -18,8 +27,10 @@ namespace JournalPaths
 {
     namespace
     {
-        constexpr std::uintmax_t kMaxPortraitBytes = 1536ULL * 1024ULL; // 1.5 MB 상한 (프리징 방지)
-        constexpr std::uintmax_t kMaxAiJsonBytes = 512ULL * 1024ULL;    // 512 KB 상한
+        constexpr std::uintmax_t kMaxPortraitBytes = 1536ULL * 1024ULL;       // 1.5 MB 상한 (프리징 방지)
+        constexpr std::uintmax_t kMaxAiJsonBytes = 512ULL * 1024ULL;          // 512 KB 상한
+        constexpr std::uintmax_t kMaxSaveShotEncodedBytes = 512ULL * 1024ULL; // .ess JPEG 압축 결과 상한
+        constexpr std::size_t kMaxEssScanCount = 50;                          // 최신 .ess 헤더 스캔 상한
 
         struct CachedFileText
         {
@@ -29,8 +40,18 @@ namespace JournalPaths
             std::string content;
         };
 
+        struct CachedSaveShot
+        {
+            std::filesystem::path path;
+            std::filesystem::file_time_type mtime{};
+            std::uintmax_t size = 0;
+            std::string playerKey;
+            std::string dataUrl;
+        };
+
         std::mutex g_cacheMtx;
         CachedFileText g_portraitCache;
+        CachedSaveShot g_saveShotCache;
         CachedFileText g_aiJsonCache;
 
         std::string Trim(std::string s)
@@ -141,31 +162,7 @@ namespace JournalPaths
 
         std::filesystem::path GetProfileSavesJournalFolder(const std::filesystem::path& skseLogDir)
         {
-            // 1순위: 현재 실행 중인 SKSE 로그 경로 기준 (Steam / GOG / MO2 프로파일 자동 일치)
-            if (!skseLogDir.empty()) {
-                std::filesystem::path norm = skseLogDir.lexically_normal();
-                if (norm.filename().empty() && norm.has_parent_path()) {
-                    norm = norm.parent_path();
-                }
-                std::filesystem::path myGamesSkyrim = norm.parent_path();
-                if (!myGamesSkyrim.empty()) {
-                    return myGamesSkyrim / L"Saves" / L"SkyrimAdventureJournal";
-                }
-            }
-
-            // 2순위: 기본 문서 폴더 폴백
-            auto docs = GetKnownFolder(FOLDERID_Documents);
-            if (!docs.empty()) {
-                auto steamSaves = docs / L"My Games" / L"Skyrim Special Edition" / L"Saves";
-                auto gogSaves = docs / L"My Games" / L"Skyrim Special Edition GOG" / L"Saves";
-
-                std::error_code ec;
-                if (!std::filesystem::exists(steamSaves, ec) && std::filesystem::exists(gogSaves, ec)) {
-                    return gogSaves / L"SkyrimAdventureJournal";
-                }
-                return steamSaves / L"SkyrimAdventureJournal";
-            }
-            return std::filesystem::current_path() / L"SkyrimAdventureJournal";
+            return GetSavesDirectory(skseLogDir) / L"SkyrimAdventureJournal";
         }
 
         std::filesystem::path GetDesktopJournalFolder(const std::filesystem::path& skseLogDir)
@@ -205,7 +202,8 @@ namespace JournalPaths
             }
             return kv;
         }
-
+// ==================== [END OF PART 1 / 4] ====================
+// ==================== [START OF PART 2 / 4] ====================
         std::string Base64Encode(const std::vector<std::uint8_t>& data)
         {
             static constexpr char kTable[] =
@@ -262,8 +260,259 @@ namespace JournalPaths
             }
             return raw;
         }
-    }
 
+        // --------------------------------------------------------
+        // .ess 세이브 파일 헤더 파싱 & WIC JPEG 경량 인코딩 (SEH + 공유 읽기 보호)
+        // --------------------------------------------------------
+        struct EssHeaderInfo
+        {
+            std::uint32_t version = 0;
+            std::uint32_t headerSize = 0;
+            std::string playerName;
+            std::uint32_t shotWidth = 0;
+            std::uint32_t shotHeight = 0;
+        };
+
+        bool ReadHandleExact(HANDLE hFile, void* dst, std::size_t bytesToRead)
+        {
+            auto* ptr = static_cast<std::uint8_t*>(dst);
+            std::size_t totalRead = 0;
+            while (totalRead < bytesToRead) {
+                DWORD chunk = static_cast<DWORD>(std::min<std::size_t>(bytesToRead - totalRead, 1024ULL * 1024ULL));
+                DWORD got = 0;
+                if (!ReadFile(hFile, ptr + totalRead, chunk, &got, nullptr) || got == 0) {
+                    return false;
+                }
+                totalRead += got;
+            }
+            return true;
+        }
+
+        bool ReadU16LE(const std::vector<std::uint8_t>& buf, std::size_t& pos, std::uint16_t& out)
+        {
+            if (pos + 2 > buf.size()) {
+                return false;
+            }
+            out = static_cast<std::uint16_t>(buf[pos]) |
+                  (static_cast<std::uint16_t>(buf[pos + 1]) << 8);
+            pos += 2;
+            return true;
+        }
+
+        bool ReadU32LE(const std::vector<std::uint8_t>& buf, std::size_t& pos, std::uint32_t& out)
+        {
+            if (pos + 4 > buf.size()) {
+                return false;
+            }
+            out = static_cast<std::uint32_t>(buf[pos]) |
+                  (static_cast<std::uint32_t>(buf[pos + 1]) << 8) |
+                  (static_cast<std::uint32_t>(buf[pos + 2]) << 16) |
+                  (static_cast<std::uint32_t>(buf[pos + 3]) << 24);
+            pos += 4;
+            return true;
+        }
+
+        bool ReadWStringEss(const std::vector<std::uint8_t>& buf, std::size_t& pos, std::string* outStr)
+        {
+            std::uint16_t len = 0;
+            if (!ReadU16LE(buf, pos, len)) {
+                return false;
+            }
+            if (pos + len > buf.size()) {
+                return false;
+            }
+            if (outStr) {
+                outStr->assign(reinterpret_cast<const char*>(buf.data() + pos), len);
+            }
+            pos += len;
+            return true;
+        }
+
+        bool ParseEssHeaderFromHandle(HANDLE hFile, EssHeaderInfo& out)
+        {
+            std::uint8_t prefix[17]{};
+            if (!ReadHandleExact(hFile, prefix, sizeof(prefix))) {
+                return false;
+            }
+            if (std::memcmp(prefix, "TESV_SAVEGAME", 13) != 0) {
+                return false;
+            }
+            std::uint32_t headerSize =
+                static_cast<std::uint32_t>(prefix[13]) |
+                (static_cast<std::uint32_t>(prefix[14]) << 8) |
+                (static_cast<std::uint32_t>(prefix[15]) << 16) |
+                (static_cast<std::uint32_t>(prefix[16]) << 24);
+
+            if (headerSize < 32 || headerSize > 65536) {
+                return false;
+            }
+
+            std::vector<std::uint8_t> hdr(headerSize);
+            if (!ReadHandleExact(hFile, hdr.data(), hdr.size())) {
+                return false;
+            }
+
+            std::size_t pos = 0;
+            std::uint32_t saveNumber = 0;
+            std::uint32_t playerLevel = 0;
+            std::uint16_t playerSex = 0;
+            std::uint32_t skipExp1 = 0;
+            std::uint32_t skipExp2 = 0;
+            std::uint32_t skipFt1 = 0;
+            std::uint32_t skipFt2 = 0;
+
+            if (!ReadU32LE(hdr, pos, out.version)) return false;
+            if (!ReadU32LE(hdr, pos, saveNumber)) return false;
+            if (!ReadWStringEss(hdr, pos, &out.playerName)) return false;
+            if (!ReadU32LE(hdr, pos, playerLevel)) return false;
+            if (!ReadWStringEss(hdr, pos, nullptr)) return false; // playerLocation
+            if (!ReadWStringEss(hdr, pos, nullptr)) return false; // gameDate
+            if (!ReadWStringEss(hdr, pos, nullptr)) return false; // playerRaceEditorId
+            if (!ReadU16LE(hdr, pos, playerSex)) return false;
+            if (!ReadU32LE(hdr, pos, skipExp1)) return false;     // playerCurExp
+            if (!ReadU32LE(hdr, pos, skipExp2)) return false;     // playerLvlUpExp
+            if (!ReadU32LE(hdr, pos, skipFt1)) return false;      // FILETIME low
+            if (!ReadU32LE(hdr, pos, skipFt2)) return false;      // FILETIME high
+            if (!ReadU32LE(hdr, pos, out.shotWidth)) return false;
+            if (!ReadU32LE(hdr, pos, out.shotHeight)) return false;
+
+            out.headerSize = headerSize;
+            return true;
+        }
+
+        template <class T>
+        struct ScopedComPtr
+        {
+            T* ptr = nullptr;
+            ~ScopedComPtr()
+            {
+                if (ptr) {
+                    ptr->Release();
+                }
+            }
+            T** put() { return &ptr; }
+            T* operator->() const { return ptr; }
+            explicit operator bool() const { return ptr != nullptr; }
+        };
+
+        __declspec(noinline) bool EncodeBgr24ToJpegImpl(
+            const std::uint8_t* bgrPixels,
+            std::uint32_t width,
+            std::uint32_t height,
+            std::vector<std::uint8_t>* outJpeg)
+        {
+            if (!bgrPixels || width == 0 || height == 0 || !outJpeg) {
+                return false;
+            }
+            outJpeg->clear();
+
+            HRESULT hrInit = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            bool needUninit = (hrInit == S_OK || hrInit == S_FALSE);
+            if (FAILED(hrInit) && hrInit != RPC_E_CHANGED_MODE) {
+                return false;
+            }
+
+            bool ok = false;
+            {
+                ScopedComPtr<IWICImagingFactory> factory;
+                ScopedComPtr<IStream> memStream;
+                ScopedComPtr<IWICBitmapEncoder> encoder;
+                ScopedComPtr<IWICBitmapFrameEncode> frame;
+                ScopedComPtr<IPropertyBag2> props;
+
+                HRESULT hr = CoCreateInstance(
+                    CLSID_WICImagingFactory,
+                    nullptr,
+                    CLSCTX_INPROC_SERVER,
+                    IID_PPV_ARGS(factory.put()));
+
+                if (SUCCEEDED(hr)) {
+                    hr = CreateStreamOnHGlobal(nullptr, TRUE, memStream.put());
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = factory->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, encoder.put());
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = encoder->Initialize(memStream.ptr, WICBitmapEncoderNoCache);
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = encoder->CreateNewFrame(frame.put(), props.put());
+                }
+                if (SUCCEEDED(hr)) {
+                    if (props) {
+                        PROPBAG2 opt{};
+                        opt.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
+                        VARIANT var{};
+                        VariantInit(&var);
+                        var.vt = VT_R4;
+                        var.fltVal = 0.82f;
+                        props->Write(1, &opt, &var);
+                    }
+                    hr = frame->Initialize(props.ptr);
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = frame->SetSize(width, height);
+                }
+                if (SUCCEEDED(hr)) {
+                    WICPixelFormatGUID pixelFmt = GUID_WICPixelFormat24bppBGR;
+                    hr = frame->SetPixelFormat(&pixelFmt);
+                    if (SUCCEEDED(hr) && IsEqualGUID(pixelFmt, GUID_WICPixelFormat24bppBGR)) {
+                        const UINT stride = width * 3u;
+                        const UINT bufSize = stride * height;
+                        hr = frame->WritePixels(height, stride, bufSize, const_cast<BYTE*>(bgrPixels));
+                    } else {
+                        hr = E_FAIL;
+                    }
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = frame->Commit();
+                }
+                if (SUCCEEDED(hr)) {
+                    hr = encoder->Commit();
+                }
+                if (SUCCEEDED(hr)) {
+                    STATSTG st{};
+                    if (SUCCEEDED(memStream->Stat(&st, STATFLAG_NONAME)) &&
+                        st.cbSize.QuadPart > 0 &&
+                        st.cbSize.QuadPart <= static_cast<ULONGLONG>(kMaxSaveShotEncodedBytes)) {
+                        HGLOBAL hMem = nullptr;
+                        if (SUCCEEDED(GetHGlobalFromStream(memStream.ptr, &hMem)) && hMem) {
+                            const void* rawPtr = GlobalLock(hMem);
+                            if (rawPtr) {
+                                const auto jpegSize = static_cast<std::size_t>(st.cbSize.QuadPart);
+                                outJpeg->assign(
+                                    static_cast<const std::uint8_t*>(rawPtr),
+                                    static_cast<const std::uint8_t*>(rawPtr) + jpegSize);
+                                GlobalUnlock(hMem);
+                                ok = !outJpeg->empty();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (needUninit) {
+                CoUninitialize();
+            }
+            return ok;
+        }
+
+        // MSVC C2712 방지: __try 내부에는 소멸자 객체를 두지 않고 noinline 헬퍼 호출
+        bool SafeEncodeBgr24ToJpegSEH(
+            const std::uint8_t* bgrPixels,
+            std::uint32_t width,
+            std::uint32_t height,
+            std::vector<std::uint8_t>* outJpeg)
+        {
+            __try {
+                return EncodeBgr24ToJpegImpl(bgrPixels, width, height, outJpeg);
+            } __except (1) {
+                return false;
+            }
+        }
+    }
+// ==================== [END OF PART 2 / 4] ====================
+// ==================== [START OF PART 3 / 4] ====================
     std::filesystem::path Utf8ToPath(const std::string& utf8)
     {
         if (utf8.empty()) {
@@ -309,6 +558,35 @@ namespace JournalPaths
             if (len > 0) {
                 return std::filesystem::path(buffer).parent_path();
             }
+        }
+        return std::filesystem::current_path();
+    }
+
+    std::filesystem::path GetSavesDirectory(const std::filesystem::path& skseLogDir)
+    {
+        // 1순위: 현재 실행 중인 SKSE 로그 경로 기준 (Steam / GOG / MO2 프로파일 자동 일치)
+        if (!skseLogDir.empty()) {
+            std::filesystem::path norm = skseLogDir.lexically_normal();
+            if (norm.filename().empty() && norm.has_parent_path()) {
+                norm = norm.parent_path();
+            }
+            std::filesystem::path myGamesSkyrim = norm.parent_path();
+            if (!myGamesSkyrim.empty()) {
+                return myGamesSkyrim / L"Saves";
+            }
+        }
+
+        // 2순위: 기본 문서 폴더 폴백
+        auto docs = GetKnownFolder(FOLDERID_Documents);
+        if (!docs.empty()) {
+            auto steamSaves = docs / L"My Games" / L"Skyrim Special Edition" / L"Saves";
+            auto gogSaves = docs / L"My Games" / L"Skyrim Special Edition GOG" / L"Saves";
+
+            std::error_code ec;
+            if (!std::filesystem::exists(steamSaves, ec) && std::filesystem::exists(gogSaves, ec)) {
+                return gogSaves;
+            }
+            return steamSaves;
         }
         return std::filesystem::current_path();
     }
@@ -500,7 +778,8 @@ namespace JournalPaths
                (altDown == cfg.requireAlt) &&
                (shiftDown == cfg.requireShift);
     }
-
+// ==================== [END OF PART 3 / 4] ====================
+// ==================== [START OF PART 4 / 4] ====================
     std::string LoadPortraitDataUrl(
         const std::filesystem::path& outDir,
         const std::string& safePlayerName,
@@ -580,6 +859,172 @@ namespace JournalPaths
         return "";
     }
 
+    std::string LoadLatestSaveScreenshotDataUrl(
+        const std::filesystem::path& savesDir,
+        const std::string& playerName,
+        bool* outTooLarge)
+    {
+        if (outTooLarge) {
+            *outTooLarge = false;
+        }
+        if (savesDir.empty()) {
+            return "";
+        }
+
+        try {
+            std::error_code ec;
+            if (!std::filesystem::exists(savesDir, ec) || !std::filesystem::is_directory(savesDir, ec)) {
+                return "";
+            }
+
+            struct EssFileEntry
+            {
+                std::filesystem::path path;
+                std::filesystem::file_time_type mtime{};
+                std::uintmax_t size = 0;
+            };
+
+            std::vector<EssFileEntry> entries;
+            for (const auto& dirEntry : std::filesystem::directory_iterator(savesDir, ec)) {
+                if (ec) {
+                    break;
+                }
+                std::error_code itemEc;
+                if (!dirEntry.is_regular_file(itemEc) || itemEc) {
+                    continue;
+                }
+                const auto& p = dirEntry.path();
+                std::string extLow = ToLowerAscii(PathToUtf8(p.extension()));
+                if (extLow != ".ess") {
+                    continue;
+                }
+                auto fsize = dirEntry.file_size(itemEc);
+                if (itemEc || fsize < 64) {
+                    continue;
+                }
+                auto mtime = dirEntry.last_write_time(itemEc);
+                if (itemEc) {
+                    continue;
+                }
+                entries.push_back({ p, mtime, fsize });
+            }
+
+            if (entries.empty()) {
+                return "";
+            }
+
+            std::sort(entries.begin(), entries.end(), [](const EssFileEntry& a, const EssFileEntry& b) {
+                return a.mtime > b.mtime;
+            });
+
+            const std::string targetPlayerKey = ToLowerAscii(Trim(playerName));
+            const std::size_t scanLimit = std::min(entries.size(), kMaxEssScanCount);
+
+            struct ScopedHandle
+            {
+                HANDLE h = INVALID_HANDLE_VALUE;
+                ~ScopedHandle()
+                {
+                    if (h != INVALID_HANDLE_VALUE) {
+                        CloseHandle(h);
+                    }
+                }
+            };
+
+            for (std::size_t i = 0; i < scanLimit; ++i) {
+                const auto& cand = entries[i];
+
+                // 캐시 히트 시 디스크 재파싱 없이 즉시 반환
+                {
+                    std::lock_guard<std::mutex> lock(g_cacheMtx);
+                    if (g_saveShotCache.path == cand.path &&
+                        g_saveShotCache.mtime == cand.mtime &&
+                        g_saveShotCache.size == cand.size &&
+                        g_saveShotCache.playerKey == targetPlayerKey &&
+                        !g_saveShotCache.dataUrl.empty()) {
+                        return g_saveShotCache.dataUrl;
+                    }
+                }
+
+                ScopedHandle fileHandle;
+                fileHandle.h = CreateFileW(
+                    cand.path.c_str(),
+                    GENERIC_READ,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr,
+                    OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL,
+                    nullptr);
+
+                if (fileHandle.h == INVALID_HANDLE_VALUE) {
+                    continue;
+                }
+
+                EssHeaderInfo hdr{};
+                if (!ParseEssHeaderFromHandle(fileHandle.h, hdr)) {
+                    continue;
+                }
+
+                if (!targetPlayerKey.empty()) {
+                    if (ToLowerAscii(Trim(hdr.playerName)) != targetPlayerKey) {
+                        continue;
+                    }
+                }
+
+                if (hdr.shotWidth == 0 || hdr.shotHeight == 0 ||
+                    hdr.shotWidth > 2048 || hdr.shotHeight > 2048) {
+                    continue;
+                }
+
+                // SE/AE (version >= 12): RGBA 4바이트, 구버전: RGB 3바이트
+                const std::uint32_t bpp = (hdr.version >= 12) ? 4u : 3u;
+                const std::uint64_t pixelCount = static_cast<std::uint64_t>(hdr.shotWidth) * hdr.shotHeight;
+                const std::uint64_t rawBytes = pixelCount * bpp;
+                const std::uint64_t requiredFileBytes = 17ULL + hdr.headerSize + rawBytes;
+
+                if (rawBytes == 0 || rawBytes > 16ULL * 1024ULL * 1024ULL || requiredFileBytes > cand.size) {
+                    continue;
+                }
+
+                std::vector<std::uint8_t> rawPixels(static_cast<std::size_t>(rawBytes));
+                if (!ReadHandleExact(fileHandle.h, rawPixels.data(), rawPixels.size())) {
+                    continue;
+                }
+
+                std::vector<std::uint8_t> bgrPixels(static_cast<std::size_t>(pixelCount * 3ULL));
+                for (std::uint64_t p = 0; p < pixelCount; ++p) {
+                    const std::size_t srcIdx = static_cast<std::size_t>(p * bpp);
+                    const std::size_t dstIdx = static_cast<std::size_t>(p * 3ULL);
+                    bgrPixels[dstIdx + 0] = rawPixels[srcIdx + 2]; // B
+                    bgrPixels[dstIdx + 1] = rawPixels[srcIdx + 1]; // G
+                    bgrPixels[dstIdx + 2] = rawPixels[srcIdx + 0]; // R
+                }
+
+                std::vector<std::uint8_t> jpegBytes;
+                if (!SafeEncodeBgr24ToJpegSEH(bgrPixels.data(), hdr.shotWidth, hdr.shotHeight, &jpegBytes) ||
+                    jpegBytes.empty()) {
+                    continue;
+                }
+
+                if (jpegBytes.size() > kMaxSaveShotEncodedBytes) {
+                    if (outTooLarge) {
+                        *outTooLarge = true;
+                    }
+                    return "";
+                }
+
+                std::string dataUrl = "data:image/jpeg;base64," + Base64Encode(jpegBytes);
+                {
+                    std::lock_guard<std::mutex> lock(g_cacheMtx);
+                    g_saveShotCache = { cand.path, cand.mtime, cand.size, targetPlayerKey, dataUrl };
+                }
+                return dataUrl;
+            }
+        } catch (...) {
+        }
+        return "";
+    }
+
     std::string LoadAiOverrideJson(
         const std::filesystem::path& outDir,
         const std::string& safePlayerName,
@@ -647,3 +1092,4 @@ namespace JournalPaths
         return "";
     }
 }
+// ==================== [END OF PART 4 / 4] ====================
