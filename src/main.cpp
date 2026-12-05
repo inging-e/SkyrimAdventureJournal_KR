@@ -1,5 +1,5 @@
 // ============================================================================
-// SkyrimAdventureJournal - src/main.cpp (v2.2.3) [Part 1 / 4]
+// SkyrimAdventureJournal - src/main.cpp (v2.2.3) [Part 1 / 8]
 // ============================================================================
 #include "PCH.h"
 #include "Paths.h"
@@ -186,6 +186,7 @@ namespace
         bool done = false;
         bool failed = false;
         int current = 0;
+        bool untracked = false;
     };
 
     struct CollectedFaction
@@ -208,12 +209,21 @@ namespace
         std::map<std::string, std::string> entries;
         RE::BGSLocation* hallOfVigilantLoc = nullptr;
         RE::BGSLocation* bloatedGrottoLoc = nullptr;
+        RE::TESWorldSpace* solstheimWorld = nullptr;
     };
 
     struct MapMarkerVisitResult
     {
         bool hallVisited = false;
         bool bloatedVisited = false;
+        int solstheimDiscoveredCount = 0;
+    };
+
+    struct ShoutMasteryResult
+    {
+        int shoutsLearned = 0;
+        int shoutsMastered = 0;
+        bool soulTearMastered = false;
     };
 
     struct SnapshotResult
@@ -282,7 +292,8 @@ namespace
     std::atomic<std::int64_t> g_lastMenuSyncMs{ 0 };
     std::mutex g_hotkeyMtx;
     JournalPaths::HotkeyConfig g_hotkeyCfg{};
-
+// ==================== [END OF PART 1 / 8] ====================
+// ==================== [START OF PART 2 / 8] ====================
     // --------------------------------------------------------
     // Utility helpers
     // --------------------------------------------------------
@@ -994,8 +1005,8 @@ namespace
 
         return nameStr;
     }
-// ==================== [END OF PART 1 / 4] ====================
-// ==================== [START OF PART 2 / 4] ====================
+// ==================== [END OF PART 2 / 8] ====================
+// ==================== [START OF PART 3 / 8] ====================
     // --------------------------------------------------------
     // Compile-safe & SEH-protected helpers (SE 1.5.97 + AE safe)
     // 주의: __try 함수 내부에는 C++ 소멸자 객체를 두지 않고 noinline 헬퍼로 분리 (MSVC C2712 방지)
@@ -1361,6 +1372,132 @@ namespace
         }
     }
 
+    // 전체 용언 습득·3단어 완성 수 및 던가드 '영혼 찢기' 3단어 실제 습득 판별 (추측 FormID 배제)
+    __declspec(noinline) void CollectShoutMasteryImpl(RE::TESDataHandler* a_dh, bool a_dlcDawnguard, ShoutMasteryResult* a_out)
+    {
+        *a_out = {};
+        if (!a_dh) {
+            return;
+        }
+        for (auto* shout : a_dh->GetFormArray<RE::TESShout>()) {
+            if (!shout) {
+                continue;
+            }
+            if constexpr (requires { shout->variations[0].word; }) {
+                int knownCount = 0;
+                for (int i = 0; i < 3; ++i) {
+                    if (IsWordKnownCompileSafe(shout->variations[i].word)) {
+                        ++knownCount;
+                    }
+                }
+                if (knownCount >= 1) {
+                    a_out->shoutsLearned++;
+                }
+                if (knownCount >= 3) {
+                    a_out->shoutsMastered++;
+                    if (a_dlcDawnguard && !a_out->soulTearMastered) {
+                        std::string srcLow = ToLowerAscii(GetSourceFileName(shout));
+                        if (srcLow == "dawnguard.esm") {
+                            const char* edidRaw = shout->GetFormEditorID();
+                            std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+                            const char* nmRaw = shout->GetName();
+                            std::string nmStr = (nmRaw && nmRaw[0] != '\0') ? std::string(nmRaw) : "";
+                            std::string nmLow = ToLowerAscii(nmStr);
+                            if (edidLow.find("soultear") != std::string::npos ||
+                                nmLow.find("soul tear") != std::string::npos ||
+                                nmStr.find("영혼 찢") != std::string::npos ||
+                                nmStr.find("소울 티어") != std::string::npos) {
+                                a_out->soulTearMastered = true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    bool SafeCollectShoutMasterySEH(RE::TESDataHandler* a_dh, bool a_dlcDawnguard, ShoutMasteryResult* a_out)
+    {
+        if (!a_dh || !a_out) {
+            return false;
+        }
+        __try {
+            CollectShoutMasteryImpl(a_dh, a_dlcDawnguard, a_out);
+            return true;
+        } __except (1) {
+            *a_out = {};
+            return false;
+        }
+    }
+
+    template <class BookT>
+    bool IsBookReadCompileSafe(BookT* a_book)
+    {
+        if (!a_book) {
+            return false;
+        }
+        if constexpr (requires { a_book->IsRead(); }) {
+            return a_book->IsRead();
+        } else if constexpr (requires { a_book->data.flags; }) {
+            return (static_cast<std::uint32_t>(a_book->data.flags.underlying()) & 0x08u) != 0;
+        } else {
+            return false;
+        }
+    }
+
+    // 드래곤본 DLC 검은 서적 실제 읽음 권수 집계 (IsRead 플래그 직접 조회, 제목 기준 중복 제거)
+    __declspec(noinline) void CountReadBlackBooksImpl(RE::TESDataHandler* a_dh, int* a_outCount)
+    {
+        *a_outCount = 0;
+        if (!a_dh) {
+            return;
+        }
+        std::unordered_set<std::string> seenTitles;
+        for (auto* book : a_dh->GetFormArray<RE::TESObjectBOOK>()) {
+            if (!book || !IsBookReadCompileSafe(book)) {
+                continue;
+            }
+            std::string srcLow = ToLowerAscii(GetSourceFileName(book));
+            if (srcLow != "dragonborn.esm") {
+                continue;
+            }
+            const char* edidRaw = book->GetFormEditorID();
+            std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
+            const char* nmRaw = book->GetName();
+            std::string nmStr = (nmRaw && nmRaw[0] != '\0') ? std::string(nmRaw) : "";
+            std::string nmLow = ToLowerAscii(nmStr);
+
+            bool isBlackBook =
+                (edidLow.find("dlc2blackbook") != std::string::npos) ||
+                (nmLow.find("black book") != std::string::npos) ||
+                (nmStr.find("검은 서적") != std::string::npos) ||
+                (nmStr.find("검은 책") != std::string::npos) ||
+                (nmStr.find("블랙 북") != std::string::npos);
+            if (!isBlackBook) {
+                continue;
+            }
+
+            std::string dedupKey = !nmLow.empty() ? nmLow : (!edidLow.empty() ? edidLow : std::to_string(book->GetFormID()));
+            if (seenTitles.insert(std::move(dedupKey)).second) {
+                (*a_outCount)++;
+            }
+        }
+    }
+
+    bool SafeCountReadBlackBooksSEH(RE::TESDataHandler* a_dh, int* a_outCount)
+    {
+        if (!a_dh || !a_outCount) {
+            return false;
+        }
+        __try {
+            CountReadBlackBooksImpl(a_dh, a_outCount);
+            return true;
+        } __except (1) {
+            *a_outCount = 0;
+            return false;
+        }
+    }
+
     __declspec(noinline) void GetCurrentSpeakerNameImpl(std::string* a_outName)
     {
         if (auto* topicMgr = RE::MenuTopicManager::GetSingleton()) {
@@ -1592,7 +1729,8 @@ namespace
             return false;
         }
     }
-
+// ==================== [END OF PART 3 / 8] ====================
+// ==================== [START OF PART 4 / 8] ====================
     // --------------------------------------------------------
     // Skyrim Skill Uncapper INI 읽기 전용 파싱 (스킬캡 유동 감지, 미설치 시 바닐라 100 폴백)
     // --------------------------------------------------------
@@ -1806,7 +1944,7 @@ namespace
             }
         }
 
-        // 3) TESWorldSpace 스캔 (엔진 기본 EDID 유지: 솔스트하임·스쿨다픈)
+        // 3) TESWorldSpace 스캔 (솔스트하임 월드스페이스 포인터 포함 추출)
         for (auto* ws : a_dh->GetFormArray<RE::TESWorldSpace>()) {
             if (!ws) {
                 continue;
@@ -1817,9 +1955,22 @@ namespace
             }
             const char* edidRaw = ws->GetFormEditorID();
             std::string edidLow = (edidRaw && edidRaw[0] != '\0') ? ToLowerAscii(edidRaw) : "";
-            if (a_dlcDragonborn && edidLow == "dlc2solstheimworld") {
-                trySet("loc_solstheim", nm);
-            } else if (edidLow == "skuldafnworld") {
+            if (a_dlcDragonborn) {
+                std::string srcLow = ToLowerAscii(GetSourceFileName(ws));
+                std::string nmStr(nm);
+                std::string nmLow = ToLowerAscii(nmStr);
+                if (edidLow == "dlc2solstheimworld" ||
+                    (srcLow == "dragonborn.esm" &&
+                     (nmLow.find("solstheim") != std::string::npos ||
+                      nmStr.find("솔스트하임") != std::string::npos ||
+                      nmStr.find("솔츠하임") != std::string::npos))) {
+                    trySet("loc_solstheim", nm);
+                    if (!a_out->solstheimWorld) {
+                        a_out->solstheimWorld = ws;
+                    }
+                }
+            }
+            if (edidLow == "skuldafnworld") {
                 trySet("loc_skuldafn", nm);
             }
         }
@@ -1951,7 +2102,7 @@ namespace
     }
 
     // --------------------------------------------------------
-    // ExtraMapMarker 기반 실제 방문(발견) 여부 SEH 판정 (한패·기존 세이브 독립화)
+    // ExtraMapMarker 기반 실제 방문(발견) 여부 + 솔스트하임 발견 지점 수 SEH 판정
     // --------------------------------------------------------
     template <class PlayerT, class Fn>
     void ForEachPlayerMapMarkerCompileSafe(PlayerT* a_player, Fn&& a_fn)
@@ -1980,6 +2131,19 @@ namespace
         }
     }
 
+    template <class RefT>
+    RE::TESWorldSpace* GetRefWorldspaceCompileSafe(RefT* a_ref)
+    {
+        if (!a_ref) {
+            return nullptr;
+        }
+        if constexpr (requires { a_ref->GetWorldspace(); }) {
+            return a_ref->GetWorldspace();
+        } else {
+            return nullptr;
+        }
+    }
+
     __declspec(noinline) void CheckMapMarkerVisitsImpl(
         RE::PlayerCharacter* a_player,
         const LocalizedNamesResult* a_locRes,
@@ -1998,8 +2162,10 @@ namespace
             bloatedLocNameLow = ToLowerAscii(it->second);
         }
 
+        std::unordered_set<RE::FormID> seenSolstheimMarkers;
+
         ForEachPlayerMapMarkerCompileSafe(a_player, [&](const RE::ObjectRefHandle& a_handle) {
-            if (a_out->hallVisited && a_out->bloatedVisited) {
+            if (!a_locRes->solstheimWorld && a_out->hallVisited && a_out->bloatedVisited) {
                 return;
             }
             auto refPtr = a_handle.get();
@@ -2012,6 +2178,14 @@ namespace
             }
             if (!IsMapMarkerDiscoveredCompileSafe(extraMarker->mapData)) {
                 return;
+            }
+
+            if (a_locRes->solstheimWorld) {
+                if (GetRefWorldspaceCompileSafe(refPtr.get()) == a_locRes->solstheimWorld) {
+                    if (seenSolstheimMarkers.insert(refPtr->GetFormID()).second) {
+                        a_out->solstheimDiscoveredCount++;
+                    }
+                }
             }
 
             RE::BGSLocation* curLoc = refPtr->GetCurrentLocation();
@@ -2099,8 +2273,17 @@ namespace
 
     int GetTrackedStatFromMap(const std::map<std::string, std::int32_t>& statsMap, const std::string& statName)
     {
-        auto it = statsMap.find(statName);
-        return (it != statsMap.end()) ? it->second : 0;
+        if (auto it = statsMap.find(statName); it != statsMap.end()) {
+            return it->second;
+        }
+        std::string targetLow = ToLowerAscii(statName);
+        int best = 0;
+        for (const auto& [k, v] : statsMap) {
+            if (ToLowerAscii(k) == targetLow && v > best) {
+                best = v;
+            }
+        }
+        return best;
     }
 
     int ComputeAttackDamage(RE::PlayerCharacter* player, RE::ActorValueOwner* avOwner)
@@ -2154,7 +2337,8 @@ namespace
         }
         return "";
     }
-
+// ==================== [END OF PART 4 / 8] ====================
+// ==================== [START OF PART 5 / 8] ====================
     // --------------------------------------------------------
     // Quest sync (메인 스레드에서 게임 데이터 수집 후 짧은 락으로 상태 반영)
     // a_allowCurrentLocation == false (세이브/스냅샷 시점): 캐시 없는 지연 감지 퀘스트에 현재 위치 덮어쓰기 방지
@@ -2573,8 +2757,8 @@ namespace
             anyLoaded, g_state.chronicle.size(), g_state.trackedStats.size(),
             g_state.ebonyBladeKills, g_state.fallenCompanions.size());
     }
-// ==================== [END OF PART 2 / 4] ====================
-// ==================== [START OF PART 3 / 4] ====================
+// ==================== [END OF PART 5 / 8] ====================
+// ==================== [START OF PART 6 / 8] ====================
     // --------------------------------------------------------
     // Session init & real-time event listeners (스레드 안전 설계)
     // --------------------------------------------------------
@@ -3090,7 +3274,8 @@ namespace
         out << "   (출력 폴더에 {캐릭터명}_ai.json 으로 저장해 두면 인게임 책자(F8)에도 AI 감성 문구가 자동 연동됩니다!)\n\n";
         out << "====================================================================\n\n";
     }
-
+// ==================== [END OF PART 6 / 8] ====================
+// ==================== [START OF PART 7 / 8] ====================
     SnapshotResult BuildJournalSnapshot(const char* triggerReason, bool buildTxt)
     {
         SnapshotResult res{};
@@ -3170,7 +3355,7 @@ namespace
             }
         }
 
-        // 1-2. SEH-protected In-game localizedNames extraction (57 keys)
+        // 1-2. SEH-protected In-game localizedNames extraction (57 keys + Solstheim WorldSpace)
         LocalizedNamesResult localizedRes{};
         if (!SafeCollectLocalizedNamesSEH(
                 dataHandler,
@@ -3209,6 +3394,7 @@ namespace
         bool vigilantStarted = false;
         bool ciceroNameDone = false;
         bool narfiNameDone = false;
+        bool narfiContractNameDone = false;
         bool spicedWineNameDone = false;
         bool bloodOnIceNameDone = false;
 
@@ -3258,10 +3444,16 @@ namespace
 
             if (realCompleted) {
                 std::string nmLow = ToLowerAscii(nameStr);
-                if (!ciceroNameDone && ContainsAny(nmLow, { "지연된 장례", "미뤄진 장례", "delayed burial" })) {
+                if (!ciceroNameDone && ContainsAny(nmLow, { "지연된 장례", "미뤄진 장례", "늦어진 장례", "delayed burial" })) {
                     ciceroNameDone = true;
                 }
-                if (!narfiNameDone && ContainsAny(nmLow, { "마지막 지푸라기", "나르피", "straw that broke" })) {
+                bool isNarfiMention = ContainsAny(nmLow, { "나르피", "narfi" });
+                bool isKillContract = ContainsAny(nmLow, { "계약", "contract", "kill", "처치", "암살" });
+                if (!narfiContractNameDone && isNarfiMention && isKillContract) {
+                    narfiContractNameDone = true;
+                } else if (!narfiNameDone &&
+                           (ContainsAny(nmLow, { "마지막 지푸라기", "straw that broke" }) ||
+                            (isNarfiMention && !isKillContract))) {
                     narfiNameDone = true;
                 }
                 if (!spicedWineNameDone && ContainsAny(nmLow, { "향신료 와인", "spiced wine" })) {
@@ -3592,7 +3784,7 @@ namespace
             ccHouses[cc.key] = owned;
         }
 
-        // 10. Journey Stats & Bounty (9 Holds, SEH-protected)
+        // 10. Journey Stats, Bounty (9 Holds) & SEH MapMarker/Shout/BlackBook Direct Queries
         int totalBounty = 0;
         int holdsAt1000Plus = 0;
         bool bountyUnknown = false;
@@ -3621,9 +3813,20 @@ namespace
                                      GetTrackedStatFromMap(trackedStatsCopy, "Dragon Souls Collected"),
                                      static_cast<int>(dragonsFallback) });
         int statSkillBooks = GetTrackedStatFromMap(trackedStatsCopy, "Skill Books Read");
-        int statAdopted = GetTrackedStatFromMap(trackedStatsCopy, "Children Adopted");
+        int statAdopted = 0;
+        bool adoptedUnknown = true;
 
-        // 11. Daedric 15 & Failable Achievements (유물 누락 시 완료 오판 버그 수정)
+        MapMarkerVisitResult markerVisits{};
+        if (!SafeCheckMapMarkerVisitsSEH(player, &localizedRes, &markerVisits)) {
+            SKSE::log::warn("SafeCheckMapMarkerVisitsSEH caught an exception; continuing with keyword check.");
+        }
+
+        ShoutMasteryResult shoutMastery{};
+        if (!SafeCollectShoutMasterySEH(dataHandler, dlcDawnguard, &shoutMastery)) {
+            SKSE::log::warn("SafeCollectShoutMasterySEH caught an exception; continuing with tracked stats.");
+        }
+
+        // 11. Daedric 15 & Failable Achievements
         int daedricDone = 0;
         std::vector<std::string> daedricMissed;
         std::vector<std::string> daedricHints;
@@ -3669,17 +3872,22 @@ namespace
         }
 
         bool dbDestroyed = isQuestDone("dbdestroy");
-        bool warHeroDone = (GetTrackedStatFromMap(trackedStatsCopy, "Forts Captured") > 0) ||
-                           isQuestDone("cwfortsiegefort");
-        bool warHeroMissed = !warHeroDone && isQuestDone("mq302") && isQuestDone("cwfinale");
+        bool rfCwFinaleDone = isQuestDone("cwfinale");
+        bool rfTruceDone = isQuestDone("mq302");
+        bool warHeroDone = rfCwFinaleDone && !rfTruceDone;
+        bool warHeroUntracked = rfCwFinaleDone && rfTruceDone;
+        bool warHeroMissed = false;
 
-        // 12. Official 75 Achievements state map
+        // 12. Official 75 Achievements state map (엔진 실측 + 미지원 통계 untracked 분리)
         std::map<std::string, AchStateExport> achStates;
         auto setSingle = [&](const char* id, bool done, bool failed = false) {
-            achStates[id] = { done, failed, done ? 1 : 0 };
+            achStates[id] = { done, failed, done ? 1 : 0, false };
         };
         auto setCollect = [&](const char* id, int cur, int target, bool failed = false) {
-            achStates[id] = { cur >= target && !failed, failed, std::min(cur, target) };
+            achStates[id] = { cur >= target && !failed, failed, std::min(cur, target), false };
+        };
+        auto setUntracked = [&](const char* id, int cur = 0) {
+            achStates[id] = { false, false, cur, true };
         };
 
         // Main 8
@@ -3706,19 +3914,19 @@ namespace
         setSingle("bound_until_death", isQuestDone("db07"), dbDestroyed && !isQuestDone("db07"));
         setSingle("hail_sithis", isQuestDone("db11"), dbDestroyed && !isQuestDone("db11"));
         setSingle("taking_sides", isQuestDone("cw01a") || isQuestDone("cw01b"));
-        setSingle("war_hero", warHeroDone, warHeroMissed);
-        setSingle("hero_of_skyrim", isQuestDone("cwfinale"));
+        if (warHeroUntracked) {
+            setUntracked("war_hero");
+        } else {
+            setSingle("war_hero", warHeroDone, false);
+        }
+        setSingle("hero_of_skyrim", rfCwFinaleDone);
 
         // Life / Exploration / Collection 27
         int sideDone = std::max(buckets[AdventureCategory::Side].totalCompleted,
                                 GetTrackedStatFromMap(trackedStatsCopy, "Side Quests Completed"));
         setCollect("sideways", sideDone, 10);
         setCollect("hero_of_people", buckets[AdventureCategory::Misc].totalCompleted, 50);
-
-        int hardWorkerCnt = (GetTrackedStatFromMap(trackedStatsCopy, "Wood Chopped") > 0 ? 1 : 0) +
-                            (GetTrackedStatFromMap(trackedStatsCopy, "Ore Mined") > 0 ? 1 : 0) +
-                            (GetTrackedStatFromMap(trackedStatsCopy, "Food Cooked") > 0 ? 1 : 0);
-        setCollect("hard_worker", hardWorkerCnt, 3);
+        setUntracked("hard_worker");
 
         int thiefCnt = std::min(50, GetTrackedStatFromMap(trackedStatsCopy, "Locks Picked")) +
                        std::min(50, GetTrackedStatFromMap(trackedStatsCopy, "Pockets Picked"));
@@ -3759,9 +3967,14 @@ namespace
         setCollect("oblivion_walker", daedricDone, 15, daedricDone < 15 && !daedricMissed.empty());
         setSingle("dragon_soul", statDragons >= 1);
         setCollect("dragon_hunter", statDragons, 20);
-        setSingle("words_of_power", GetTrackedStatFromMap(trackedStatsCopy, "Words Of Power Learned") >= 3 ||
-                                    GetTrackedStatFromMap(trackedStatsCopy, "Shouts Mastered") >= 1);
-        setCollect("thuum_master", GetTrackedStatFromMap(trackedStatsCopy, "Shouts Learned"), 20);
+
+        int shoutsLearnedCount = std::max(GetTrackedStatFromMap(trackedStatsCopy, "Shouts Learned"),
+                                          shoutMastery.shoutsLearned);
+        int shoutsMasteredCount = std::max(GetTrackedStatFromMap(trackedStatsCopy, "Shouts Mastered"),
+                                           shoutMastery.shoutsMastered);
+        setSingle("words_of_power", shoutsMasteredCount >= 1);
+        setCollect("thuum_master", shoutsLearnedCount, 20);
+
         setCollect("apprentice", level, 5);
         setCollect("adept", level, 10);
         setCollect("expert", level, 25);
@@ -3773,11 +3986,11 @@ namespace
             setSingle("dg_beyond_death", isQuestDone("dlc1vq05"));
             setSingle("dg_kindred", isQuestDone("dlc1vq08"));
             setSingle("dg_lost_ages", isQuestDone("dlc1ld"));
-            setSingle("dg_soul_tear", isQuestDone("dlc1vq05meetdurnehviir"));
+            setSingle("dg_soul_tear", shoutMastery.soulTearMastered);
             setSingle("dg_auriel_bow", isQuestDone("dlc1vq07"));
-            setCollect("dg_werewolf_mastered", GetTrackedStatFromMap(trackedStatsCopy, "Werewolf Perks"), 11);
-            setCollect("dg_vampire_mastered", GetTrackedStatFromMap(trackedStatsCopy, "Vampire Perks"), 11);
-            setSingle("dg_new_you", GetTrackedStatFromMap(trackedStatsCopy, "Faces Sculpted") > 0);
+            setUntracked("dg_werewolf_mastered");
+            setUntracked("dg_vampire_mastered");
+            setUntracked("dg_new_you");
             setSingle("dg_legend", false);
         }
 
@@ -3786,27 +3999,17 @@ namespace
             int hfPlots = (vanillaHouses["falkreath"].value_or(false) ? 1 : 0) +
                           (vanillaHouses["morthal"].value_or(false) ? 1 : 0) +
                           (vanillaHouses["dawnstar"].value_or(false) ? 1 : 0);
-            int hfBuiltWings = GetTrackedStatFromMap(trackedStatsCopy, "Wings Built");
-            int hfCompletedHouses = (isQuestStageAtLeast("byohhousefalkreath", 1000) ? 1 : 0) +
-                                    (isQuestStageAtLeast("byohhousehjaalmarch", 1000) ? 1 : 0) +
-                                    (isQuestStageAtLeast("byohhousepale", 1000) ? 1 : 0);
-            setSingle("hf_proud_parent", statAdopted >= 1);
+            setUntracked("hf_proud_parent");
             setSingle("hf_landowner", hfPlots >= 1);
-            setCollect("hf_architect", std::max(hfBuiltWings, hfCompletedHouses * 3), 3);
+            setUntracked("hf_architect");
             setCollect("hf_land_baron", hfPlots, 3);
-            setCollect("hf_master_architect", hfCompletedHouses, 3);
+            setUntracked("hf_master_architect");
         }
 
-        // Dragonborn 10 ('용의 위상' 3단어 실제 습득 판정으로 분리)
+        // Dragonborn 10 (검은 서적 IsRead 실측 + 솔스트하임 마커 실측 + 용의 위상 3단어 실측)
         if (dlcDragonborn) {
-            int blackBooks = (isQuestDone("dlc2blackbook01") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook02") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook03") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook04") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook05") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook06") ? 1 : 0) +
-                             (isQuestDone("dlc2blackbook07") ? 1 : 0);
-            blackBooks = std::max(blackBooks, GetTrackedStatFromMap(trackedStatsCopy, "Black Books Read"));
+            int blackBooksRead = 0;
+            SafeCountReadBlackBooksSEH(dataHandler, &blackBooksRead);
 
             bool dragonAspectAll3 = false;
             SafeCheckShoutAllWordsKnownSEH(dataHandler, 0x01DF93, "Dragonborn.esm", &dragonAspectAll3);
@@ -3816,14 +4019,14 @@ namespace
             setSingle("db_path_knowledge", isQuestDone("dlc2mq04"));
             setSingle("db_summit_apocrypha", isQuestDone("dlc2mq06"));
             setSingle("db_dragon_aspect", dragonAspectAll3);
-            setCollect("db_dragonrider", GetTrackedStatFromMap(trackedStatsCopy, "Dragons Tamed"), 5);
+            setUntracked("db_dragonrider");
             setSingle("db_raven_rock_owner", isQuestDone("dlc2rr02"));
-            setCollect("db_solstheim_explorer", GetTrackedStatFromMap(trackedStatsCopy, "Solstheim Locations Discovered"), 30);
-            setSingle("db_stalhrim_crafter", GetTrackedStatFromMap(trackedStatsCopy, "Stalhrim Items Crafted") > 0);
-            setCollect("db_hidden_knowledge", blackBooks, 5);
+            setCollect("db_solstheim_explorer", markerVisits.solstheimDiscoveredCount, 30);
+            setUntracked("db_stalhrim_crafter");
+            setCollect("db_hidden_knowledge", blackBooksRead, 5);
         }
 
-        // 13. Rumor Flags ('들리는 소문' 탭 전용 — 한패 독립 방문 판정 + ExtraMapMarker SEH 검증)
+        // 13. Rumor Flags ('들리는 소문' 탭 전용 — 한패 독립 방문 판정 + 실제 소멸/분기 플래그)
         auto hasDiscoveredLocAnyStr = [&](const std::vector<std::string>& kws) -> bool {
             for (const auto& loc : recordedLocsCopy) {
                 std::string low = ToLowerAscii(loc);
@@ -3845,10 +4048,6 @@ namespace
             bloatedVisitKws.push_back(ToLowerAscii(it->second));
         }
 
-        MapMarkerVisitResult markerVisits{};
-        if (!SafeCheckMapMarkerVisitsSEH(player, &localizedRes, &markerVisits)) {
-            SKSE::log::warn("SafeCheckMapMarkerVisitsSEH caught an exception; continuing with keyword check.");
-        }
         RE::BGSLocation* playerCurLocObj = player->GetCurrentLocation();
 
         bool rfMq101Done = isQuestDone("mq101");
@@ -3863,18 +4062,19 @@ namespace
         bool rfHallVisited = markerVisits.hallVisited ||
             (localizedRes.hallOfVigilantLoc && playerCurLocObj == localizedRes.hallOfVigilantLoc) ||
             hasDiscoveredLocAnyStr(hallVisitKws);
+        bool rfDb01Done = isQuestDone("db01");
         bool rfDbJoined = isQuestDone("db02") || isQuestStageAtLeast("db03", 5);
         bool rfDbWeddingDone = isQuestDone("db07");
         bool rfDbNilsineDead = false;
         SafeCheckNilsineDeadSEH(&rfDbNilsineDead);
-        bool rfCwFinaleDone = isQuestDone("cwfinale");
-        bool rfTruceDone = isQuestDone("mq302");
         bool rfDa05Started = isQuestStageAtLeast("da05", 50);
+        bool rfDa05Done = isQuestDone("da05");
         bool rfBloatedVisited = markerVisits.bloatedVisited ||
             (localizedRes.bloatedGrottoLoc && playerCurLocObj == localizedRes.bloatedGrottoLoc) ||
             hasDiscoveredLocAnyStr(bloatedVisitKws);
-        bool rfCiceroDone = ciceroNameDone || isQuestDone("db00") || isQuestDone("freeformloreiusfarm");
+        bool rfCiceroDone = ciceroNameDone;
         bool rfNarfiDone = narfiNameDone || isQuestDone("freeformivarstead03");
+        bool rfNarfiContractDone = narfiContractNameDone;
         bool rfSpicedWineDone = spicedWineNameDone || isQuestDone("solitudefreeform04");
         bool rfBloodOnIceDone = bloodOnIceNameDone || isQuestDone("ms11");
 
@@ -3889,8 +4089,8 @@ namespace
             AdventureCategory::Side,
             AdventureCategory::Misc
         };
-// ==================== [END OF PART 3 / 4] ====================
-// ==================== [START OF PART 4 / 4] ====================
+// ==================== [END OF PART 7 / 8] ====================
+// ==================== [START OF PART 8 / 8] ====================
         // --------------------------------------------------------
         // Build TXT output (only when exporting to file)
         // --------------------------------------------------------
@@ -3961,7 +4161,7 @@ namespace
             txt << "- 여정 지표: 발견 " << statLocs << "곳 / 마친 모험 " << grandTotalCompleted
                 << "건 / 처치한 용 " << statDragons << "마리 / 골드 " << statGold << "G / 현상금 "
                 << (bountyUnknown ? "확인불가" : (std::to_string(totalBounty) + "G"))
-                << " / 입양 자녀 " << statAdopted << "명\n\n";
+                << " / 입양 자녀 " << (adoptedUnknown ? "확인불가" : (std::to_string(statAdopted) + "명")) << "\n\n";
 
             if (ebonyBladeKillsCopy > 0 || !fallenCompanionsCopy.empty()) {
                 txt << "[동료의 기억 (전사 및 에보니 블레이드)]\n";
@@ -4164,6 +4364,7 @@ namespace
         js << "    \"bounty\": " << totalBounty << ",\n";
         js << "    \"bountyUnknown\": " << boolJson(bountyUnknown) << ",\n";
         js << "    \"adoptedChildren\": " << statAdopted << ",\n";
+        js << "    \"adoptedChildrenUnknown\": " << boolJson(adoptedUnknown) << ",\n";
         js << "    \"skillBooksRead\": " << statSkillBooks << "\n";
         js << "  },\n";
 
@@ -4280,6 +4481,7 @@ namespace
         js << "    \"mq305Done\": " << boolJson(rfMq305Done) << ",\n";
         js << "    \"dawnguardStarted\": " << boolJson(rfDawnguardStarted) << ",\n";
         js << "    \"hallOfVigilantVisited\": " << boolJson(rfHallVisited) << ",\n";
+        js << "    \"db01Done\": " << boolJson(rfDb01Done) << ",\n";
         js << "    \"dbJoined\": " << boolJson(rfDbJoined) << ",\n";
         js << "    \"dbDestroyed\": " << boolJson(dbDestroyed) << ",\n";
         js << "    \"dbWeddingDone\": " << boolJson(rfDbWeddingDone) << ",\n";
@@ -4287,9 +4489,11 @@ namespace
         js << "    \"cwFinaleDone\": " << boolJson(rfCwFinaleDone) << ",\n";
         js << "    \"truceDone\": " << boolJson(rfTruceDone) << ",\n";
         js << "    \"da05Started\": " << boolJson(rfDa05Started) << ",\n";
+        js << "    \"da05Done\": " << boolJson(rfDa05Done) << ",\n";
         js << "    \"bloatedGrottoVisited\": " << boolJson(rfBloatedVisited) << ",\n";
         js << "    \"ciceroCartDone\": " << boolJson(rfCiceroDone) << ",\n";
         js << "    \"narfiQuestDone\": " << boolJson(rfNarfiDone) << ",\n";
+        js << "    \"narfiContractDone\": " << boolJson(rfNarfiContractDone) << ",\n";
         js << "    \"spicedWineDone\": " << boolJson(rfSpicedWineDone) << ",\n";
         js << "    \"bloodOnIceDone\": " << boolJson(rfBloodOnIceDone) << ",\n";
         js << "    \"vigilantStarted\": " << boolJson(vigilantStarted) << "\n";
@@ -4321,7 +4525,8 @@ namespace
         for (const auto& [id, st] : achStates) {
             js << "    \"" << EscapeJson(id) << "\": {\"done\": " << boolJson(st.done)
                << ", \"failed\": " << boolJson(st.failed)
-               << ", \"current\": " << st.current << "}";
+               << ", \"current\": " << st.current
+               << ", \"untracked\": " << boolJson(st.untracked) << "}";
             if (++achIdx < achStates.size()) js << ",";
             js << "\n";
         }
@@ -4795,4 +5000,4 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
     return true;
 }
-// ==================== [END OF PART 4 / 4] ====================
+// ==================== [END OF PART 8 / 8] ====================
