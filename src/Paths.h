@@ -21,6 +21,7 @@ namespace JournalPaths
 
     std::filesystem::path GetPluginDirectory();
     std::filesystem::path GetOutputDirectory(const std::filesystem::path& skseLogDir = {});
+    std::filesystem::path GetSavesDirectory(const std::filesystem::path& skseLogDir = {});
     std::filesystem::path Utf8ToPath(const std::string& utf8);
     std::string PathToUtf8(const std::filesystem::path& path);
 
@@ -32,6 +33,12 @@ namespace JournalPaths
     std::string LoadPortraitDataUrl(
         const std::filesystem::path& outDir,
         const std::string& safePlayerName,
+        bool* outTooLarge = nullptr);
+
+    // 초상화 미지정 시 현재 캐릭터의 최신 .ess 세이브 썸네일을 JPEG Data URL로 자동 추출 (캐시 + 잠금/용량 방어)
+    std::string LoadLatestSaveScreenshotDataUrl(
+        const std::filesystem::path& savesDir,
+        const std::string& playerName,
         bool* outTooLarge = nullptr);
 
     std::string LoadAiOverrideJson(
