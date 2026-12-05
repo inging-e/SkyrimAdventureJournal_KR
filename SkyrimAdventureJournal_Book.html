@@ -994,15 +994,29 @@
 
   .adv-head-title { font-family: var(--font-sans); font-size: 12px; font-weight: 700; line-height: 1.25; }
   .adv-head-stat { font-family: var(--font-sans); font-size: 10.5px; color: #e9d7b6; line-height: 1.25; }
-  .adv-card-body { padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
+.adv-card-body { padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .adv-card.is-dense { margin-bottom: 8px; }
+  .adv-card.is-dense .adv-card-head { padding: 5.5px 12px; }
+  .adv-card.is-dense .adv-card-body { padding: 7px 11px; gap: 3.5px; }
   .quest-block { padding-bottom: 4px; border-bottom: 1px dotted rgba(126, 100, 68, 0.25); }
+  .adv-card.is-dense .quest-block { padding-bottom: 2.5px; }
   .quest-block:last-child { padding-bottom: 0; border-bottom: none; }
-  .quest-name { font-family: var(--font-sans); font-size: 12px; font-weight: 700; color: var(--ink-main); line-height: 1.3; }
+  .quest-name {
+    font-family: var(--font-sans); font-size: 12px; font-weight: 700; color: var(--ink-main); line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .adv-card.is-dense .quest-name { font-size: 11.2px; line-height: 1.24; }
   .quest-obj {
     font-family: var(--font-sans); font-size: 11px; color: var(--ink-sub); line-height: 1.38; padding-left: 9px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .adv-card.is-dense .quest-obj { font-size: 10.3px; line-height: 1.26; }
   .quest-obj.done { color: var(--ink-muted); text-decoration: line-through; }
+  .misc-active-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
+  .misc-active-item {
+    font-family: var(--font-sans); font-size: 11px; font-weight: 700; color: var(--ink-main); line-height: 1.3;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   .adv-mini-grid {
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 5px;
     border-top: 1px dashed rgba(126, 100, 68, 0.3); font-family: var(--font-sans);
@@ -3938,6 +3952,7 @@ data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`
     titleDesc: data.character?.titleDesc || epithetAuto.desc,
     titleBadge: data.character?.titleBadge || epithetAuto.badgeLabel || topSkills.join(" + "),
     portraitBase64: data.character?.portraitBase64 || "",
+    saveScreenshotBase64: data.character?.saveScreenshotBase64 || "",
     combatStats: {
       attackDamage: rawStats.attackDamage ?? 0,
       armorRating: rawStats.armorRating ?? 0,
@@ -4147,10 +4162,14 @@ let isRealIngame = false;
 })();
 
 function getActivePortraitUrl() {
-  if (isRealIngame && currentData?.character?.portraitBase64) {
-    return currentData.character.portraitBase64;
+  if (isRealIngame) {
+    return currentData?.character?.portraitBase64 ||
+           customPortraitUrl ||
+           currentData?.character?.saveScreenshotBase64 || "";
   }
-  return customPortraitUrl || currentData?.character?.portraitBase64 || "";
+  return customPortraitUrl ||
+         currentData?.character?.portraitBase64 ||
+         currentData?.character?.saveScreenshotBase64 || "";
 }
 
 function esc(str) {
@@ -4259,36 +4278,50 @@ function buildFactionCardHtml(f) {
 }
 
 function buildQuestBlockHtml(q, maxObjs = 2) {
-  const objs = (q.objectives || []).slice(0, maxObjs).map(o =>
-    `<div class="quest-obj ${o.done ? "done" : ""}" title="${esc(o.text)}">${o.done ? "☑" : "☐"} ${esc(o.text)}</div>`
-  ).join("");
+  const objs = (q.objectives || [])
+    .filter(o => o && String(o.text || "").trim() !== String(q.name || "").trim())
+    .slice(0, maxObjs)
+    .map(o =>
+      `<div class="quest-obj ${o.done ? "done" : ""}" title="${esc(o.text)}">${o.done ? "☑" : "☐"} ${esc(o.text)}</div>`
+    ).join("");
   return `
     <div class="quest-block">
-      <div class="quest-name">진행 중 · ${esc(q.name)}</div>
-      ${objs}
+      <div class="quest-name" title="${esc(q.name)}">진행 중 · ${esc(q.name)}</div>${objs}
     </div>`;
 }
 
 function buildAdvCardHtml(title, bucket, headClass, maxActiveShown) {
   let activeHtml = "";
+  const isMisc = headClass === "misc";
+  const shownCount = maxActiveShown > 0 ? Math.min(bucket.active.length, maxActiveShown) : 0;
+  const isDense = (isMisc && shownCount > 0) || (!isMisc && shownCount >= 3);
+
   if (maxActiveShown > 0) {
     if (bucket.active.length > 0) {
       const shown = bucket.active.slice(0, maxActiveShown);
       const moreCount = bucket.active.length - shown.length;
-      activeHtml = shown.map(q => buildQuestBlockHtml(q, shown.length === 1 ? 3 : 2)).join("");
-      if (moreCount > 0) {
-        activeHtml += `<div class="quest-obj" style="color:var(--accent-crimson);font-weight:700">+ 진행 중인 모험 ${moreCount}건 (다음 장에서 계속)</div>`;
+      if (isMisc) {
+        activeHtml = `<div class="misc-active-grid">${shown.map(q =>
+          `<div class="misc-active-item" title="${esc(q.name)}">☐ ${esc(q.name)}</div>`
+        ).join("")}</div>`;
+        if (moreCount > 0) {
+          activeHtml += `<div class="quest-obj" style="color:var(--accent-crimson);font-weight:700">+ 진행 중인 의뢰 ${moreCount}건 (다음 장에서 계속)</div>`;
+        }
+      } else {
+        const maxObjs = shown.length >= 3 ? 1 : (shown.length === 1 ? 3 : 2);
+        activeHtml = shown.map(q => buildQuestBlockHtml(q, maxObjs)).join("");
+        if (moreCount > 0) {
+          activeHtml += `<div class="quest-obj" style="color:var(--accent-crimson);font-weight:700">+ 진행 중인 모험 ${moreCount}건 (다음 장에서 계속)</div>`;
+        }
       }
     } else {
-      activeHtml = `<div class="quest-obj">현재 진행 중인 모험이 없습니다.</div>`;
+      activeHtml = `<div class="quest-obj">${isMisc ? "현재 진행 중인 의뢰가 없습니다." : "현재 진행 중인 모험이 없습니다."}</div>`;
     }
   }
 
+  const miniLimit = isDense ? 2 : 3;
   const newly = bucket.newlyReceived.length > 0
-    ? bucket.newlyReceived.slice(0, 3).map(x => `• ${esc(x)}`).join("<br/>")
-    : "—";
-  const done = bucket.completedThisSession.length > 0
-    ? bucket.completedThisSession.slice(0, 3).map(x => `• ${esc(x)}`).join("<br/>")
+    ? bucket.newlyReceived.slice(0, miniLimit).map(x => `• ${esc(x)}`).join("<br/>") : "—"; const done = bucket.completedThisSession.length > 0 ? bucket.completedThisSession.slice(0, miniLimit).map(x => `• ${esc(x)}`).join("<br/>")
     : "—";
 
   const totalEncountered = Math.max(
@@ -4296,7 +4329,7 @@ function buildAdvCardHtml(title, bucket, headClass, maxActiveShown) {
     Number(bucket.totalAvailable) || 0
   );
   return `
-    <div class="adv-card">
+    <div class="adv-card ${isDense ? "is-dense" : ""}">
       <div class="adv-card-head ${headClass}">
         <span class="adv-head-title">${esc(title)}</span>
         <span class="adv-head-stat">누적 완료 ${bucket.totalCompleted} / 전체 ${totalEncountered}</span>
@@ -4791,14 +4824,14 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
                       data.adventures.side.active.length + data.adventures.misc.active.length;
   const grandAll = grandTotal + grandActive;
 
-  const advLeft = `
+const advLeft = `
     <div class="page page-left">
       <div class="page-header-row">
         <span class="section-pill">모험 일지</span>
         <span class="badge badge-crimson">누적 완료 ${grandTotal} / 전체 ${grandAll}</span>
       </div>
-      ${buildAdvCardHtml("✦ 운명의 서사 (메인 / DLC / 대형 여정)", data.adventures.main, "main", 2)}
-      ${buildAdvCardHtml("✦ 오블리비언의 속삭임 (데이드릭)", data.adventures.daedric, "daedric", 2)}
+      ${buildAdvCardHtml("✦ 운명의 서사 (메인 / DLC / 대형 여정)", data.adventures.main, "main", 4)}
+      ${buildAdvCardHtml("✦ 오블리비언의 속삭임 (데이드릭)", data.adventures.daedric, "daedric", 4)}
       <div class="page-footer-num">— ${pageNum++} —</div>
     </div>`;
 
@@ -4806,10 +4839,10 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
     <div class="page page-right">
       <div class="page-header-row">
         <span class="section-pill">스카이림의 이야기 및 의뢰</span>
-        <span class="header-note">이야기 진행 현황 · 소소한 의뢰 요약</span>
+        <span class="header-note">이야기 · 소소한 의뢰 진행 현황</span>
       </div>
-      ${buildAdvCardHtml("❖ 스카이림의 이야기 (길드 / 일반)", data.adventures.side, "side", 2)}
-      ${buildAdvCardHtml("❖ 소소한 의뢰 (기타)", data.adventures.misc, "misc", 0)}
+      ${buildAdvCardHtml("❖ 스카이림의 이야기 (길드 / 일반)", data.adventures.side, "side", 4)}
+      ${buildAdvCardHtml("❖ 소소한 의뢰 (기타)", data.adventures.misc, "misc", 4)}
       <div class="closing-footer">
         <div class="closing-quote">${esc(data.closingNote)}</div>
         <div class="wax-seal">${esc(data.waxDate)}</div>
@@ -4819,11 +4852,19 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
 
   list.push({ group: "adventures", label: "모험 일지", left: advLeft, right: advRight });
 
-  // 진행 중 모험 초과분 자동 증식 페이지 (잘림 원천 차단)
+  // 진행 중 모험 초과분 자동 증식 페이지 (잘림 원천 차단 · 소소한 의뢰 포함 전부 표시)
   const overflowQuests = [];
-  for (const q of data.adventures.main.active.slice(2)) overflowQuests.push({ catLabel: "운명의 서사", cls: "main", q });
-  for (const q of data.adventures.daedric.active.slice(2)) overflowQuests.push({ catLabel: "오블리비언의 속삭임", cls: "daedric", q });
-  for (const q of data.adventures.side.active.slice(2)) overflowQuests.push({ catLabel: "스카이림의 이야기", cls: "side", q });
+  for (const q of data.adventures.main.active.slice(4)) overflowQuests.push({ catLabel: "운명의 서사", cls: "main", q });
+  for (const q of data.adventures.daedric.active.slice(4)) overflowQuests.push({ catLabel: "오블리비언의 속삭임", cls: "daedric", q });
+  for (const q of data.adventures.side.active.slice(4)) overflowQuests.push({ catLabel: "스카이림의 이야기", cls: "side", q });
+  const miscOverflow = data.adventures.misc.active.slice(4);
+  for (let mi = 0; mi < miscOverflow.length; mi += 4) {
+    overflowQuests.push({
+      catLabel: "소소한 의뢰 (기타)",
+      cls: "misc",
+      miscGroup: miscOverflow.slice(mi, mi + 4)
+    });
+  }
 
   if (overflowQuests.length > 0) {
     const perOvPage = 4;
@@ -4833,14 +4874,34 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
       const start = o * perOvSpread;
       const lItems = overflowQuests.slice(start, start + perOvPage);
       const rItems = overflowQuests.slice(start + perOvPage, start + perOvSpread);
-      const renderOvCards = (arr) => arr.map(item => `
-        <div class="adv-card">
-          <div class="adv-card-head ${item.cls}">
-            <span class="adv-head-title">${esc(item.catLabel)}</span>
-            <span class="adv-head-stat">진행 중</span>
-          </div>
-          <div class="adv-card-body">${buildQuestBlockHtml(item.q, 3)}</div>
-        </div>`).join("");
+      const renderOvCards = (arr) => arr.map(item => {
+        if (item.miscGroup) {
+          const rowsHtml = item.miscGroup.map(mq => {
+            const subObjs = (mq.objectives || [])
+              .filter(o => o && String(o.text || "").trim() !== String(mq.name || "").trim())
+              .slice(0, 1)
+              .map(o => `<div class="quest-obj ${o.done ? "done" : ""}" title="${esc(o.text)}">${o.done ? "☑" : "☐"} ${esc(o.text)}</div>`)
+              .join("");
+            return `<div class="quest-block"><div class="quest-name" title="${esc(mq.name)}">☐ ${esc(mq.name)}</div>${subObjs}</div>`;
+          }).join("");
+          return `
+            <div class="adv-card is-dense">
+              <div class="adv-card-head misc">
+                <span class="adv-head-title">${esc(item.catLabel)}</span>
+                <span class="adv-head-stat">진행 중 (${item.miscGroup.length}건)</span>
+              </div>
+              <div class="adv-card-body">${rowsHtml}</div>
+            </div>`;
+        }
+        return `
+          <div class="adv-card">
+            <div class="adv-card-head ${item.cls}">
+              <span class="adv-head-title">${esc(item.catLabel)}</span>
+              <span class="adv-head-stat">진행 중</span>
+            </div>
+            <div class="adv-card-body">${buildQuestBlockHtml(item.q, 3)}</div>
+          </div>`;
+      }).join("");
 
       const oLeft = `
         <div class="page page-left">
