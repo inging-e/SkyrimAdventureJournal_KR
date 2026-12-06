@@ -1,5 +1,5 @@
 // ============================================================================
-// SkyrimAdventureJournal - src/Paths.cpp [Part 1 / 4]
+// SkyrimAdventureJournal - src/Paths.cpp [Part 1 / 2]
 // ============================================================================
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -149,6 +149,28 @@ namespace JournalPaths
             return defaultVal;
         }
 
+        // UTF-8 우선 변환 후, 한글 윈도우 CP949(ANSI) INI/세이브명도 깨짐 없이 와이드 경로 변환
+        std::filesystem::path StringToPathSmart(const std::string& text)
+        {
+            if (text.empty()) {
+                return {};
+            }
+            const int srcLen = static_cast<int>(text.size());
+            int needed = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), srcLen, nullptr, 0);
+            if (needed > 0) {
+                std::wstring wide(static_cast<std::size_t>(needed), L'\0');
+                MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), srcLen, wide.data(), needed);
+                return std::filesystem::path(wide);
+            }
+            needed = MultiByteToWideChar(CP_ACP, 0, text.data(), srcLen, nullptr, 0);
+            if (needed > 0) {
+                std::wstring wide(static_cast<std::size_t>(needed), L'\0');
+                MultiByteToWideChar(CP_ACP, 0, text.data(), srcLen, wide.data(), needed);
+                return std::filesystem::path(wide);
+            }
+            return std::filesystem::path(text);
+        }
+
         std::filesystem::path GetKnownFolder(REFKNOWNFOLDERID folderId)
         {
             PWSTR rawPath = nullptr;
@@ -160,18 +182,151 @@ namespace JournalPaths
             return result;
         }
 
-        std::filesystem::path GetProfileSavesJournalFolder(const std::filesystem::path& skseLogDir)
+        std::filesystem::path ResolveMyGamesSkyrimDirectory(const std::filesystem::path& skseLogDir)
         {
-            return GetSavesDirectory(skseLogDir) / L"SkyrimAdventureJournal";
+            // 1순위: 현재 실행 중인 SKSE 로그 경로 기준 (Steam / GOG / MO2 프로파일 자동 일치)
+            if (!skseLogDir.empty()) {
+                std::filesystem::path norm = skseLogDir.lexically_normal();
+                while (norm.has_parent_path() && (norm.filename().empty() || norm.filename() == L".")) {
+                    auto parent = norm.parent_path();
+                    if (parent == norm) {
+                        break;
+                    }
+                    norm = std::move(parent);
+                }
+                std::filesystem::path myGamesSkyrim = norm.parent_path();
+                if (!myGamesSkyrim.empty()) {
+                    return myGamesSkyrim;
+                }
+            }
+
+            // 2순위: 기본 문서 폴더 폴백
+            auto docs = GetKnownFolder(FOLDERID_Documents);
+            if (!docs.empty()) {
+                auto steamDir = docs / L"My Games" / L"Skyrim Special Edition";
+                auto gogDir = docs / L"My Games" / L"Skyrim Special Edition GOG";
+
+                std::error_code ec;
+                if (!std::filesystem::exists(steamDir, ec) && std::filesystem::exists(gogDir, ec)) {
+                    return gogDir;
+                }
+                return steamDir;
+            }
+            return std::filesystem::current_path();
         }
 
-        std::filesystem::path GetDesktopJournalFolder(const std::filesystem::path& skseLogDir)
+        // 엔진 메모리 조회 실패 시 SkyrimCustom.ini -> Skyrim.ini 순으로 [General] sLocalSavePath 보조 파싱
+        std::string ReadLocalSavePathFromSkyrimInis(const std::filesystem::path& myGamesDir)
+        {
+            if (myGamesDir.empty()) {
+                return "";
+            }
+            static constexpr const wchar_t* kIniCandidates[2] = {
+                L"SkyrimCustom.ini",
+                L"Skyrim.ini"
+            };
+
+            std::error_code ec;
+            for (const wchar_t* iniName : kIniCandidates) {
+                auto iniPath = myGamesDir / iniName;
+                if (!std::filesystem::exists(iniPath, ec) || ec) {
+                    continue;
+                }
+                std::ifstream ifs(iniPath, std::ios::in | std::ios::binary);
+                if (!ifs.is_open()) {
+                    continue;
+                }
+
+                bool inGeneral = false;
+                std::string line;
+                while (std::getline(ifs, line)) {
+                    line = StripUtf8Bom(std::move(line));
+                    std::string trimmed = Trim(line);
+                    if (trimmed.empty() || trimmed[0] == ';' || trimmed[0] == '#') {
+                        continue;
+                    }
+                    if (trimmed.front() == '[' && trimmed.back() == ']') {
+                        std::string sec = ToLowerAscii(Trim(trimmed.substr(1, trimmed.size() - 2)));
+                        inGeneral = (sec == "general");
+                        continue;
+                    }
+                    if (!inGeneral) {
+                        continue;
+                    }
+                    auto eq = trimmed.find('=');
+                    if (eq == std::string::npos) {
+                        continue;
+                    }
+                    std::string key = ToLowerAscii(Trim(trimmed.substr(0, eq)));
+                    if (key == "slocalsavepath") {
+                        std::string val = StripInlineComment(trimmed.substr(eq + 1));
+                        if (!val.empty()) {
+                            return val;
+                        }
+                    }
+                }
+            }
+            return "";
+        }
+
+        std::filesystem::path ResolveLocalSavePath(
+            const std::filesystem::path& myGamesDir,
+            const std::string& rawLocalSavePath)
+        {
+            std::string cleaned = Trim(rawLocalSavePath);
+            if (cleaned.size() >= 2 && cleaned.front() == '"' && cleaned.back() == '"') {
+                cleaned = Trim(cleaned.substr(1, cleaned.size() - 2));
+            }
+            if (cleaned.empty()) {
+                return myGamesDir / L"Saves";
+            }
+
+            const bool isDriveAbs = (cleaned.size() >= 2 && cleaned[1] == ':');
+            const bool isUncAbs = (cleaned.size() >= 2 &&
+                                   ((cleaned[0] == '\\' && cleaned[1] == '\\') ||
+                                    (cleaned[0] == '/' && cleaned[1] == '/')));
+
+            std::filesystem::path resolved;
+            if (isDriveAbs || isUncAbs) {
+                resolved = StringToPathSmart(cleaned).lexically_normal();
+            } else {
+                std::size_t start = 0;
+                while (start < cleaned.size() && (cleaned[start] == '\\' || cleaned[start] == '/')) {
+                    ++start;
+                }
+                std::string rel = Trim(cleaned.substr(start));
+                if (rel.empty()) {
+                    return myGamesDir / L"Saves";
+                }
+                resolved = (myGamesDir / StringToPathSmart(rel)).lexically_normal();
+            }
+
+            while (resolved.has_parent_path() && (resolved.filename().empty() || resolved.filename() == L".")) {
+                auto parent = resolved.parent_path();
+                if (parent == resolved) {
+                    break;
+                }
+                resolved = std::move(parent);
+            }
+            return resolved;
+        }
+
+        std::filesystem::path GetProfileSavesJournalFolder(
+            const std::filesystem::path& skseLogDir,
+            const std::string& localSavePathOverride)
+        {
+            return GetSavesDirectory(skseLogDir, localSavePathOverride) / L"SkyrimAdventureJournal";
+        }
+
+        std::filesystem::path GetDesktopJournalFolder(
+            const std::filesystem::path& skseLogDir,
+            const std::string& localSavePathOverride)
         {
             auto desktop = GetKnownFolder(FOLDERID_Desktop);
             if (!desktop.empty()) {
                 return desktop / L"스카이림_여행기";
             }
-            return GetProfileSavesJournalFolder(skseLogDir);
+            return GetProfileSavesJournalFolder(skseLogDir, localSavePathOverride);
         }
 
         std::unordered_map<std::string, std::string> ReadIniKeyValues()
@@ -202,8 +357,7 @@ namespace JournalPaths
             }
             return kv;
         }
-// ==================== [END OF PART 1 / 4] ====================
-// ==================== [START OF PART 2 / 4] ====================
+
         std::string Base64Encode(const std::vector<std::uint8_t>& data)
         {
             static constexpr char kTable[] =
@@ -271,6 +425,17 @@ namespace JournalPaths
             std::string playerName;
             std::uint32_t shotWidth = 0;
             std::uint32_t shotHeight = 0;
+        };
+
+        struct ScopedFileHandle
+        {
+            HANDLE h = INVALID_HANDLE_VALUE;
+            ~ScopedFileHandle()
+            {
+                if (h != INVALID_HANDLE_VALUE) {
+                    CloseHandle(h);
+                }
+            }
         };
 
         bool ReadHandleExact(HANDLE hFile, void* dst, std::size_t bytesToRead)
@@ -509,9 +674,183 @@ namespace JournalPaths
                 return false;
             }
         }
+
+        std::vector<std::filesystem::path> BuildPreferredSaveCandidates(
+            const std::filesystem::path& savesDir,
+            const std::string& preferredSaveName)
+        {
+            std::vector<std::filesystem::path> out;
+            std::string cleaned = Trim(preferredSaveName);
+            if (cleaned.size() >= 2 && cleaned.front() == '"' && cleaned.back() == '"') {
+                cleaned = Trim(cleaned.substr(1, cleaned.size() - 2));
+            }
+            if (cleaned.empty()) {
+                return out;
+            }
+
+            auto pushUniqueWithEss = [&](const std::filesystem::path& rawPath) {
+                if (rawPath.empty()) {
+                    return;
+                }
+                std::filesystem::path finalPath = rawPath;
+                std::string extLow = ToLowerAscii(PathToUtf8(finalPath.extension()));
+                if (extLow != ".ess") {
+                    // replace_extension은 파일명에 '.'이 포함된 세이브명을 손상시킬 수 있으므로 직접 접미사 결합
+                    finalPath = std::filesystem::path(finalPath.wstring() + L".ess");
+                }
+                finalPath = finalPath.lexically_normal();
+                if (std::find(out.begin(), out.end(), finalPath) == out.end()) {
+                    out.push_back(std::move(finalPath));
+                }
+            };
+
+            std::filesystem::path parsed = StringToPathSmart(cleaned);
+            if (parsed.is_absolute()) {
+                pushUniqueWithEss(parsed);
+                if (!savesDir.empty() && !parsed.filename().empty()) {
+                    pushUniqueWithEss(savesDir / parsed.filename());
+                }
+            } else {
+                if (!savesDir.empty()) {
+                    pushUniqueWithEss(savesDir / parsed);
+                    if (parsed.has_parent_path() && !parsed.filename().empty()) {
+                        pushUniqueWithEss(savesDir / parsed.filename());
+                    }
+                }
+            }
+            return out;
+        }
+
+        bool ExtractEssScreenshotFromFile(
+            const std::filesystem::path& filePath,
+            const std::string& targetPlayerKey,
+            std::string& outDataUrl,
+            bool* outTooLarge,
+            std::string* outReason)
+        {
+            outDataUrl.clear();
+            if (targetPlayerKey.empty()) {
+                if (outReason) *outReason = "empty-player-name";
+                return false;
+            }
+
+            std::error_code ec;
+            if (!std::filesystem::exists(filePath, ec) || ec ||
+                !std::filesystem::is_regular_file(filePath, ec) || ec) {
+                if (outReason) *outReason = "not-found";
+                return false;
+            }
+
+            auto fsize = std::filesystem::file_size(filePath, ec);
+            if (ec || fsize < 64) {
+                if (outReason) *outReason = "invalid-size";
+                return false;
+            }
+
+            auto mtime = std::filesystem::last_write_time(filePath, ec);
+            if (ec) {
+                if (outReason) *outReason = "mtime-error";
+                return false;
+            }
+
+            // 캐시 히트 시 디스크 재파싱 없이 즉시 반환
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                if (g_saveShotCache.path == filePath &&
+                    g_saveShotCache.mtime == mtime &&
+                    g_saveShotCache.size == fsize &&
+                    g_saveShotCache.playerKey == targetPlayerKey &&
+                    !g_saveShotCache.dataUrl.empty()) {
+                    outDataUrl = g_saveShotCache.dataUrl;
+                    return true;
+                }
+            }
+
+            ScopedFileHandle fileHandle;
+            fileHandle.h = CreateFileW(
+                filePath.c_str(),
+                GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                nullptr,
+                OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL,
+                nullptr);
+
+            if (fileHandle.h == INVALID_HANDLE_VALUE) {
+                if (outReason) *outReason = "open-failed";
+                return false;
+            }
+
+            EssHeaderInfo hdr{};
+            if (!ParseEssHeaderFromHandle(fileHandle.h, hdr)) {
+                if (outReason) *outReason = "header-parse-failed";
+                return false;
+            }
+
+            // 캐릭터 이름 엄격 교차 검증 (타 캐릭터·엉뚱한 세이브 혼입 원천 차단)
+            const std::string essPlayerKey = ToLowerAscii(Trim(hdr.playerName));
+            if (essPlayerKey.empty() || essPlayerKey != targetPlayerKey) {
+                if (outReason) *outReason = "player-mismatch(" + hdr.playerName + ")";
+                return false;
+            }
+
+            if (hdr.shotWidth == 0 || hdr.shotHeight == 0 ||
+                hdr.shotWidth > 2048 || hdr.shotHeight > 2048) {
+                if (outReason) *outReason = "invalid-dimensions";
+                return false;
+            }
+
+            // SE/AE (version >= 12): RGBA 4바이트, 구버전: RGB 3바이트
+            const std::uint32_t bpp = (hdr.version >= 12) ? 4u : 3u;
+            const std::uint64_t pixelCount = static_cast<std::uint64_t>(hdr.shotWidth) * hdr.shotHeight;
+            const std::uint64_t rawBytes = pixelCount * bpp;
+            const std::uint64_t requiredFileBytes = 17ULL + hdr.headerSize + rawBytes;
+
+            if (rawBytes == 0 || rawBytes > 16ULL * 1024ULL * 1024ULL || requiredFileBytes > fsize) {
+                if (outReason) *outReason = "truncated-pixels";
+                return false;
+            }
+
+            std::vector<std::uint8_t> rawPixels(static_cast<std::size_t>(rawBytes));
+            if (!ReadHandleExact(fileHandle.h, rawPixels.data(), rawPixels.size())) {
+                if (outReason) *outReason = "pixel-read-failed";
+                return false;
+            }
+
+            std::vector<std::uint8_t> bgrPixels(static_cast<std::size_t>(pixelCount * 3ULL));
+            for (std::uint64_t p = 0; p < pixelCount; ++p) {
+                const std::size_t srcIdx = static_cast<std::size_t>(p * bpp);
+                const std::size_t dstIdx = static_cast<std::size_t>(p * 3ULL);
+                bgrPixels[dstIdx + 0] = rawPixels[srcIdx + 2]; // B
+                bgrPixels[dstIdx + 1] = rawPixels[srcIdx + 1]; // G
+                bgrPixels[dstIdx + 2] = rawPixels[srcIdx + 0]; // R
+            }
+
+            std::vector<std::uint8_t> jpegBytes;
+            if (!SafeEncodeBgr24ToJpegSEH(bgrPixels.data(), hdr.shotWidth, hdr.shotHeight, &jpegBytes) ||
+                jpegBytes.empty()) {
+                if (outReason) *outReason = "jpeg-encode-failed";
+                return false;
+            }
+
+            if (jpegBytes.size() > kMaxSaveShotEncodedBytes) {
+                if (outTooLarge) {
+                    *outTooLarge = true;
+                }
+                if (outReason) *outReason = "encoded-too-large";
+                return false;
+            }
+
+            outDataUrl = "data:image/jpeg;base64," + Base64Encode(jpegBytes);
+            {
+                std::lock_guard<std::mutex> lock(g_cacheMtx);
+                g_saveShotCache = { filePath, mtime, fsize, targetPlayerKey, outDataUrl };
+            }
+            return true;
+        }
     }
-// ==================== [END OF PART 2 / 4] ====================
-// ==================== [START OF PART 3 / 4] ====================
+// ==================== [END OF PART 1 / 2] ====================
+// ==================== [START OF PART 2 / 2] ====================
     std::filesystem::path Utf8ToPath(const std::string& utf8)
     {
         if (utf8.empty()) {
@@ -561,36 +900,27 @@ namespace JournalPaths
         return std::filesystem::current_path();
     }
 
-    std::filesystem::path GetSavesDirectory(const std::filesystem::path& skseLogDir)
+    std::filesystem::path GetSavesDirectory(
+        const std::filesystem::path& skseLogDir,
+        const std::string& localSavePathOverride)
     {
-        // 1순위: 현재 실행 중인 SKSE 로그 경로 기준 (Steam / GOG / MO2 프로파일 자동 일치)
-        if (!skseLogDir.empty()) {
-            std::filesystem::path norm = skseLogDir.lexically_normal();
-            if (norm.filename().empty() && norm.has_parent_path()) {
-                norm = norm.parent_path();
-            }
-            std::filesystem::path myGamesSkyrim = norm.parent_path();
-            if (!myGamesSkyrim.empty()) {
-                return myGamesSkyrim / L"Saves";
-            }
+        std::filesystem::path myGamesDir = ResolveMyGamesSkyrimDirectory(skseLogDir);
+
+        // 1순위: 엔진 메모리에서 읽은 sLocalSavePath (MO2 VFS __MO_Saves\ 등 완벽 반영)
+        std::string localSavePath = Trim(localSavePathOverride);
+
+        // 2순위: SkyrimCustom.ini -> Skyrim.ini [General] sLocalSavePath 보조 파싱
+        if (localSavePath.empty()) {
+            localSavePath = ReadLocalSavePathFromSkyrimInis(myGamesDir);
         }
 
-        // 2순위: 기본 문서 폴더 폴백
-        auto docs = GetKnownFolder(FOLDERID_Documents);
-        if (!docs.empty()) {
-            auto steamSaves = docs / L"My Games" / L"Skyrim Special Edition" / L"Saves";
-            auto gogSaves = docs / L"My Games" / L"Skyrim Special Edition GOG" / L"Saves";
-
-            std::error_code ec;
-            if (!std::filesystem::exists(steamSaves, ec) && std::filesystem::exists(gogSaves, ec)) {
-                return gogSaves;
-            }
-            return steamSaves;
-        }
-        return std::filesystem::current_path();
+        // 3순위: 기본 "Saves" 폴더 폴백
+        return ResolveLocalSavePath(myGamesDir, localSavePath);
     }
 
-    std::filesystem::path GetOutputDirectory(const std::filesystem::path& skseLogDir)
+    std::filesystem::path GetOutputDirectory(
+        const std::filesystem::path& skseLogDir,
+        const std::string& localSavePathOverride)
     {
         auto kv = ReadIniKeyValues();
         auto it = kv.find("outputfolder");
@@ -598,14 +928,14 @@ namespace JournalPaths
             const std::string& val = it->second;
             std::string lowerVal = ToLowerAscii(val);
             if (val.empty() || lowerVal == "profile" || lowerVal == "saves") {
-                return GetProfileSavesJournalFolder(skseLogDir);
+                return GetProfileSavesJournalFolder(skseLogDir, localSavePathOverride);
             }
             if (lowerVal == "desktop") {
-                return GetDesktopJournalFolder(skseLogDir);
+                return GetDesktopJournalFolder(skseLogDir, localSavePathOverride);
             }
-            return Utf8ToPath(val);
+            return StringToPathSmart(val);
         }
-        return GetProfileSavesJournalFolder(skseLogDir);
+        return GetProfileSavesJournalFolder(skseLogDir, localSavePathOverride);
     }
 
     std::uint32_t ParseKeyNameToScanCode(const std::string& keyName)
@@ -777,8 +1107,13 @@ namespace JournalPaths
                (altDown == cfg.requireAlt) &&
                (shiftDown == cfg.requireShift);
     }
-// ==================== [END OF PART 3 / 4] ====================
-// ==================== [START OF PART 4 / 4] ====================
+
+    void ClearSaveScreenshotCache()
+    {
+        std::lock_guard<std::mutex> lock(g_cacheMtx);
+        g_saveShotCache = {};
+    }
+
     std::string LoadPortraitDataUrl(
         const std::filesystem::path& outDir,
         const std::string& safePlayerName,
@@ -861,18 +1196,75 @@ namespace JournalPaths
     std::string LoadLatestSaveScreenshotDataUrl(
         const std::filesystem::path& savesDir,
         const std::string& playerName,
-        bool* outTooLarge)
+        const std::string& preferredSaveName,
+        bool allowFolderFallback,
+        bool* outTooLarge,
+        std::string* outDiagnostic)
     {
         if (outTooLarge) {
             *outTooLarge = false;
         }
-        if (savesDir.empty()) {
+        if (outDiagnostic) {
+            outDiagnostic->clear();
+        }
+
+        const std::string targetPlayerKey = ToLowerAscii(Trim(playerName));
+        if (targetPlayerKey.empty()) {
+            if (outDiagnostic) *outDiagnostic = "skip:empty-player-name";
             return "";
         }
 
         try {
+            // 1순위: 방금 저장/로드된 정확한 세이브 파일 직접 조회
+            std::string preferredFailInfo;
+            bool preferredPlayerMismatched = false;
+
+            auto preferredPaths = BuildPreferredSaveCandidates(savesDir, preferredSaveName);
+            for (const auto& candPath : preferredPaths) {
+                std::string dataUrl;
+                std::string failReason;
+                bool tooLarge = false;
+                if (ExtractEssScreenshotFromFile(candPath, targetPlayerKey, dataUrl, &tooLarge, &failReason)) {
+                    if (outDiagnostic) {
+                        *outDiagnostic = "direct:" + PathToUtf8(candPath);
+                    }
+                    return dataUrl;
+                }
+                if (tooLarge) {
+                    if (outTooLarge) *outTooLarge = true;
+                    if (outDiagnostic) *outDiagnostic = "direct-too-large:" + PathToUtf8(candPath);
+                    return "";
+                }
+                if (failReason.rfind("player-mismatch", 0) == 0) {
+                    preferredPlayerMismatched = true;
+                }
+                if (!preferredFailInfo.empty()) {
+                    preferredFailInfo += " | ";
+                }
+                preferredFailInfo += PathToUtf8(candPath) + "(" + failReason + ")";
+            }
+
+            // 지정된 세이브 파일이 실존하는데 캐릭터명이 불일치하거나, 새 게임 미저장 상태면 폴더 폴백 차단
+            if (preferredPlayerMismatched) {
+                if (outDiagnostic) *outDiagnostic = "blocked-mismatch:" + preferredFailInfo;
+                return "";
+            }
+            if (!allowFolderFallback) {
+                if (outDiagnostic) *outDiagnostic = "skip-unsaved-newgame";
+                return "";
+            }
+
+            if (savesDir.empty()) {
+                if (outDiagnostic) *outDiagnostic = "skip:empty-saves-dir";
+                return "";
+            }
+
+            // 2순위: 지정 파일이 없거나 롤링 세이브 등으로 이름이 바뀐 경우에만 현재 세이브 폴더 최신순 스캔
             std::error_code ec;
             if (!std::filesystem::exists(savesDir, ec) || !std::filesystem::is_directory(savesDir, ec)) {
+                if (outDiagnostic) {
+                    *outDiagnostic = "dir-missing:" + PathToUtf8(savesDir);
+                }
                 return "";
             }
 
@@ -909,6 +1301,9 @@ namespace JournalPaths
             }
 
             if (entries.empty()) {
+                if (outDiagnostic) {
+                    *outDiagnostic = "dir-empty:" + PathToUtf8(savesDir);
+                }
                 return "";
             }
 
@@ -916,110 +1311,31 @@ namespace JournalPaths
                 return a.mtime > b.mtime;
             });
 
-            const std::string targetPlayerKey = ToLowerAscii(Trim(playerName));
             const std::size_t scanLimit = std::min(entries.size(), kMaxEssScanCount);
-
-            struct ScopedHandle
-            {
-                HANDLE h = INVALID_HANDLE_VALUE;
-                ~ScopedHandle()
-                {
-                    if (h != INVALID_HANDLE_VALUE) {
-                        CloseHandle(h);
-                    }
-                }
-            };
-
             for (std::size_t i = 0; i < scanLimit; ++i) {
                 const auto& cand = entries[i];
-
-                // 캐시 히트 시 디스크 재파싱 없이 즉시 반환
-                {
-                    std::lock_guard<std::mutex> lock(g_cacheMtx);
-                    if (g_saveShotCache.path == cand.path &&
-                        g_saveShotCache.mtime == cand.mtime &&
-                        g_saveShotCache.size == cand.size &&
-                        g_saveShotCache.playerKey == targetPlayerKey &&
-                        !g_saveShotCache.dataUrl.empty()) {
-                        return g_saveShotCache.dataUrl;
+                std::string dataUrl;
+                std::string failReason;
+                bool tooLarge = false;
+                if (ExtractEssScreenshotFromFile(cand.path, targetPlayerKey, dataUrl, &tooLarge, &failReason)) {
+                    if (outDiagnostic) {
+                        *outDiagnostic = "fallback:" + PathToUtf8(cand.path);
                     }
+                    return dataUrl;
                 }
-
-                ScopedHandle fileHandle;
-                fileHandle.h = CreateFileW(
-                    cand.path.c_str(),
-                    GENERIC_READ,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                    nullptr,
-                    OPEN_EXISTING,
-                    FILE_ATTRIBUTE_NORMAL,
-                    nullptr);
-
-                if (fileHandle.h == INVALID_HANDLE_VALUE) {
-                    continue;
-                }
-
-                EssHeaderInfo hdr{};
-                if (!ParseEssHeaderFromHandle(fileHandle.h, hdr)) {
-                    continue;
-                }
-
-                if (!targetPlayerKey.empty()) {
-                    if (ToLowerAscii(Trim(hdr.playerName)) != targetPlayerKey) {
-                        continue;
-                    }
-                }
-
-                if (hdr.shotWidth == 0 || hdr.shotHeight == 0 ||
-                    hdr.shotWidth > 2048 || hdr.shotHeight > 2048) {
-                    continue;
-                }
-
-                // SE/AE (version >= 12): RGBA 4바이트, 구버전: RGB 3바이트
-                const std::uint32_t bpp = (hdr.version >= 12) ? 4u : 3u;
-                const std::uint64_t pixelCount = static_cast<std::uint64_t>(hdr.shotWidth) * hdr.shotHeight;
-                const std::uint64_t rawBytes = pixelCount * bpp;
-                const std::uint64_t requiredFileBytes = 17ULL + hdr.headerSize + rawBytes;
-
-                if (rawBytes == 0 || rawBytes > 16ULL * 1024ULL * 1024ULL || requiredFileBytes > cand.size) {
-                    continue;
-                }
-
-                std::vector<std::uint8_t> rawPixels(static_cast<std::size_t>(rawBytes));
-                if (!ReadHandleExact(fileHandle.h, rawPixels.data(), rawPixels.size())) {
-                    continue;
-                }
-
-                std::vector<std::uint8_t> bgrPixels(static_cast<std::size_t>(pixelCount * 3ULL));
-                for (std::uint64_t p = 0; p < pixelCount; ++p) {
-                    const std::size_t srcIdx = static_cast<std::size_t>(p * bpp);
-                    const std::size_t dstIdx = static_cast<std::size_t>(p * 3ULL);
-                    bgrPixels[dstIdx + 0] = rawPixels[srcIdx + 2]; // B
-                    bgrPixels[dstIdx + 1] = rawPixels[srcIdx + 1]; // G
-                    bgrPixels[dstIdx + 2] = rawPixels[srcIdx + 0]; // R
-                }
-
-                std::vector<std::uint8_t> jpegBytes;
-                if (!SafeEncodeBgr24ToJpegSEH(bgrPixels.data(), hdr.shotWidth, hdr.shotHeight, &jpegBytes) ||
-                    jpegBytes.empty()) {
-                    continue;
-                }
-
-                if (jpegBytes.size() > kMaxSaveShotEncodedBytes) {
-                    if (outTooLarge) {
-                        *outTooLarge = true;
-                    }
+                if (tooLarge) {
+                    if (outTooLarge) *outTooLarge = true;
+                    if (outDiagnostic) *outDiagnostic = "fallback-too-large:" + PathToUtf8(cand.path);
                     return "";
                 }
+            }
 
-                std::string dataUrl = "data:image/jpeg;base64," + Base64Encode(jpegBytes);
-                {
-                    std::lock_guard<std::mutex> lock(g_cacheMtx);
-                    g_saveShotCache = { cand.path, cand.mtime, cand.size, targetPlayerKey, dataUrl };
-                }
-                return dataUrl;
+            if (outDiagnostic) {
+                *outDiagnostic = "no-match:dir=" + PathToUtf8(savesDir) +
+                                 (preferredFailInfo.empty() ? "" : (";preferred=" + preferredFailInfo));
             }
         } catch (...) {
+            if (outDiagnostic) *outDiagnostic = "exception";
         }
         return "";
     }
@@ -1038,8 +1354,8 @@ namespace JournalPaths
 
         std::vector<std::filesystem::path> candidates;
         if (!safePlayerName.empty()) {
-            candidates.push_back(outDir / Utf8ToPath(safePlayerName + "_ai.json"));
-            candidates.push_back(outDir / Utf8ToPath(safePlayerName + "_ai.txt"));
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_ai.json") });
+            candidates.push_back({ outDir / Utf8ToPath(safePlayerName + "_ai.txt") });
         }
         candidates.push_back(outDir / L"journal_ai.json");
 
@@ -1091,4 +1407,4 @@ namespace JournalPaths
         return "";
     }
 }
-// ==================== [END OF PART 4 / 4] ====================
+// ==================== [END OF PART 2 / 2] ====================
