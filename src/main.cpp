@@ -297,6 +297,16 @@ namespace
     std::atomic<std::int64_t> g_lastMenuSyncMs{ 0 };
     std::mutex g_hotkeyMtx;
     JournalPaths::HotkeyConfig g_hotkeyCfg{};
+
+    // 활성 세이브 파일명 추적 (OnSerializationRevert 영향 밖에서 독립 유지)
+    struct SaveTrackingState
+    {
+        std::string pendingLoadSaveName;
+        std::string activeSaveName;
+        bool isUnsavedNewGame = false;
+    };
+    std::mutex g_saveTrackMtx;
+    SaveTrackingState g_saveTrack{};
 // ==================== [END OF PART 1 / 10] ====================
 // ==================== [START OF PART 2 / 10] ====================
     // --------------------------------------------------------
@@ -308,26 +318,96 @@ namespace
         return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
     }
 
-std::filesystem::path GetOutputDirectorySafe()
+template <class SettingT>
+    const char* ReadStringSettingCompileSafe(SettingT* a_setting)
     {
+        if (!a_setting) {
+            return nullptr;
+        }
+        if constexpr (requires { a_setting->GetType(); a_setting->GetString(); }) {
+            if (a_setting->GetType() == RE::Setting::Type::kString) {
+                return a_setting->GetString();
+            }
+            return nullptr;
+        } else if constexpr (requires { a_setting->data.s; }) {
+            return a_setting->data.s;
+        } else {
+            return nullptr;
+        }
+    }
+
+    __declspec(noinline) void QueryEngineLocalSavePathImpl(std::string* a_out)
+    {
+        if (!a_out) {
+            return;
+        }
+        if (auto* ini = RE::INISettingCollection::GetSingleton()) {
+            if (auto* setting = ini->GetSetting("sLocalSavePath:General")) {
+                if (const char* val = ReadStringSettingCompileSafe(setting); val && val[0] != '\0') {
+                    *a_out = val;
+                }
+            }
+        }
+    }
+
+    bool SafeQueryEngineLocalSavePathSEH(std::string* a_out)
+    {
+        if (!a_out) {
+            return false;
+        }
+        __try {
+            QueryEngineLocalSavePathImpl(a_out);
+            return true;
+        } __except (1) {
+            return false;
+        }
+    }
+
+    std::string GetEngineLocalSavePathSafe()
+    {
+        std::string out;
+        if (!SafeQueryEngineLocalSavePathSEH(&out)) {
+            out.clear();
+        }
+        return out;
+    }
+
+    std::string ExtractSKSEMessageString(const SKSE::MessagingInterface::Message* a_msg)
+    {
+        if (!a_msg || !a_msg->data) {
+            return "";
+        }
+        const char* raw = static_cast<const char*>(a_msg->data);
+        const std::size_t maxLen = (a_msg->dataLen > 0) ? static_cast<std::size_t>(a_msg->dataLen) : 4096u;
+        std::size_t actualLen = 0;
+        while (actualLen < maxLen && raw[actualLen] != '\0') {
+            ++actualLen;
+        }
+        return std::string(raw, actualLen);
+    }
+
+    std::filesystem::path GetOutputDirectorySafe()
+    {
+        const std::string localSavePath = GetEngineLocalSavePathSafe();
         try {
             if (auto logDir = SKSE::log::log_directory(); logDir.has_value()) {
-                return JournalPaths::GetOutputDirectory(*logDir);
+                return JournalPaths::GetOutputDirectory(*logDir, localSavePath);
             }
         } catch (...) {
         }
-        return JournalPaths::GetOutputDirectory();
+        return JournalPaths::GetOutputDirectory({}, localSavePath);
     }
 
     std::filesystem::path GetSavesDirectorySafe()
     {
+        const std::string localSavePath = GetEngineLocalSavePathSafe();
         try {
             if (auto logDir = SKSE::log::log_directory(); logDir.has_value()) {
-                return JournalPaths::GetSavesDirectory(*logDir);
+                return JournalPaths::GetSavesDirectory(*logDir, localSavePath);
             }
         } catch (...) {
         }
-        return JournalPaths::GetSavesDirectory();
+        return JournalPaths::GetSavesDirectory({}, localSavePath);
     }
 
     std::string GetCurrentRealTimestamp(const char* fmt)
@@ -3849,11 +3929,28 @@ bucket.activeQuests.push_back(std::move(qs));
             if (portraitTooLarge) {
                 SKSE::log::warn("Portrait image exceeds 1.5MB limit; skipped to prevent UI hitch.");
             }
-            if (portraitDataUrl.empty()) {
+        if (portraitDataUrl.empty()) {
+                std::string activeSaveCopy;
+                bool isUnsavedNewGameCopy = false;
+                {
+                    std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                    activeSaveCopy = g_saveTrack.activeSaveName;
+                    isUnsavedNewGameCopy = g_saveTrack.isUnsavedNewGame;
+                }
+                auto savesDir = GetSavesDirectorySafe();
                 bool shotTooLarge = false;
-                saveScreenshotDataUrl = JournalPaths::LoadLatestSaveScreenshotDataUrl(GetSavesDirectorySafe(), playerName, &shotTooLarge);
+                std::string shotDiag;
+                saveScreenshotDataUrl = JournalPaths::LoadLatestSaveScreenshotDataUrl(
+                    savesDir,
+                    playerName,
+                    activeSaveCopy,
+                    !isUnsavedNewGameCopy,
+                    &shotTooLarge,
+                    &shotDiag);
                 if (shotTooLarge) {
-                    SKSE::log::warn("Save screenshot exceeds 512KB limit; skipped to prevent UI hitch.");
+                    SKSE::log::warn("Save screenshot exceeds 512KB limit; skipped to prevent UI hitch. ({})", shotDiag);
+                } else if (!shotDiag.empty()) {
+                    SKSE::log::info("Save screenshot resolve: {}", shotDiag);
                 }
             }
         }
@@ -5233,27 +5330,105 @@ if (!portraitDataUrl.empty()) {
             InitializePrismaUI();
             break;
 
-        case SKSE::MessagingInterface::kPreLoadGame:
+case SKSE::MessagingInterface::kPreLoadGame:
+        {
             // 퀵로드·세이브 로드 진입 시 포커스·일시정지 즉시 해제 (로딩 프리징 방지)
             CloseJournalUIMainThread();
+            std::string loadSaveName = ExtractSKSEMessageString(a_msg);
+            {
+                std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                g_saveTrack.pendingLoadSaveName = std::move(loadSaveName);
+            }
+            JournalPaths::ClearSaveScreenshotCache();
             break;
+        }
 
         case SKSE::MessagingInterface::kNewGame:
+        {
             CloseJournalUIMainThread();
+            {
+                std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                g_saveTrack.pendingLoadSaveName.clear();
+                g_saveTrack.activeSaveName.clear();
+                g_saveTrack.isUnsavedNewGame = true;
+            }
+            JournalPaths::ClearSaveScreenshotCache();
             ReloadHotkeyConfig();
             CaptureSessionStart(true);
             break;
+        }
 
         case SKSE::MessagingInterface::kPostLoadGame:
+        {
             CloseJournalUIMainThread();
-            ReloadHotkeyConfig();
-            CaptureSessionStart(false);
+            const bool loadSucceeded = (a_msg->data != nullptr);
+            std::string loadedSave;
+            {
+                std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                if (loadSucceeded) {
+                    g_saveTrack.activeSaveName = std::move(g_saveTrack.pendingLoadSaveName);
+                    g_saveTrack.pendingLoadSaveName.clear();
+                    g_saveTrack.isUnsavedNewGame = false;
+                    loadedSave = g_saveTrack.activeSaveName;
+                } else {
+                    g_saveTrack.pendingLoadSaveName.clear();
+                }
+            }
+            if (loadSucceeded) {
+                JournalPaths::ClearSaveScreenshotCache();
+                SKSE::log::info("PostLoadGame active save='{}', savesDir='{}'",
+                    loadedSave, JournalPaths::PathToUtf8(GetSavesDirectorySafe()));
+                ReloadHotkeyConfig();
+                CaptureSessionStart(false);
+            }
             break;
+        }
 
         case SKSE::MessagingInterface::kSaveGame:
+        {
+            std::string savedName = ExtractSKSEMessageString(a_msg);
+            {
+                std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                if (!savedName.empty()) {
+                    g_saveTrack.activeSaveName = savedName;
+                }
+                g_saveTrack.isUnsavedNewGame = false;
+            }
+            JournalPaths::ClearSaveScreenshotCache();
+            SKSE::log::info("SaveGame received: save='{}', savesDir='{}'",
+                savedName, JournalPaths::PathToUtf8(GetSavesDirectorySafe()));
             ReloadHotkeyConfig();
-            ExportJournalSnapshot("게임 저장");
+            // 엔진의 .ess 쓰기·리네임 완료 직후 다음 메인 스레드 틱에서 스냅샷 추출
+            if (auto* task = SKSE::GetTaskInterface()) {
+                task->AddTask([]() {
+                    if (auto* ui = RE::UI::GetSingleton(); ui && ui->IsMenuOpen(RE::MainMenu::MENU_NAME)) {
+                        return;
+                    }
+                    ExportJournalSnapshot("게임 저장");
+                });
+            } else {
+                ExportJournalSnapshot("게임 저장");
+            }
             break;
+        }
+
+        case SKSE::MessagingInterface::kDeleteGame:
+        {
+            std::string deletedName = ExtractSKSEMessageString(a_msg);
+            bool cleared = false;
+            if (!deletedName.empty()) {
+                std::lock_guard<std::mutex> lock(g_saveTrackMtx);
+                if (!g_saveTrack.activeSaveName.empty() &&
+                    ToLowerAscii(g_saveTrack.activeSaveName) == ToLowerAscii(deletedName)) {
+                    g_saveTrack.activeSaveName.clear();
+                    cleared = true;
+                }
+            }
+            if (cleared) {
+                JournalPaths::ClearSaveScreenshotCache();
+            }
+            break;
+        }
 
         default:
             break;
