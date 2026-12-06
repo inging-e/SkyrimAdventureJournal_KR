@@ -860,7 +860,56 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
+.faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
+  .faction-head-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .faction-hide-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid rgba(154, 124, 82, 0.52);
+    background: rgba(235, 221, 194, 0.72);
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .faction-hide-btn:hover {
+    background: #8b2626;
+    border-color: #8b2626;
+    color: #fff2e6;
+  }
+  .faction-restore-btn {
+    background: rgba(235, 220, 190, 0.85);
+    color: #6b241d;
+    border: 1px solid rgba(166, 76, 62, 0.58);
+    border-radius: 4px;
+    padding: 2.5px 8px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .faction-restore-btn:hover {
+    background: #7c2424;
+    border-color: #7c2424;
+    color: #fff2e6;
+  }
 /* ==================== [END OF PART 1 / 8] ==================== */
 /* ==================== [START OF PART 2 / 8] ==================== */
   /* ================= 3장: 새로 발견한 장소 + 탐험가 여정 일지 ================= */
@@ -1779,6 +1828,7 @@ const EMBEDDED_PORTRAIT_DATA = "";
 
 const STORAGE_PORTRAIT_KEY = "saj_custom_portrait_v23";
 const STORAGE_MANUAL_ACH_KEY = "saj_manual_ach_v23";
+const STORAGE_HIDDEN_FACTIONS_KEY = "saj_hidden_factions_v23";
 
 /* =========================================================================
    1. 성별 분기 오프라인 모험가 대사·이명·세력 엔진
@@ -3036,7 +3086,101 @@ function toggleManualAchievement(achId) {
   saveManualAchOverrides(map);
   currentData.achievements = buildAllAchievements(currentData);
   rebuildBook(true);
-  setStatus(`도전과제 상태가 '${map[key] ? "완료" : "미완료(수동)"}'로 변경되었습니다.`);
+setStatus(`도전과제 상태가 '${map[key] ? "완료" : "미완료(수동)"}'로 변경되었습니다.`);
+}
+
+/* =========================================================================
+   4B. 추가 모드 세력 숨김/복구 (캐릭터별 저장)
+   ========================================================================= */
+let memoryHiddenFactionsMap = null;
+
+function loadHiddenFactionsMap() {
+  try {
+    const raw = localStorage.getItem(STORAGE_HIDDEN_FACTIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        memoryHiddenFactionsMap = parsed;
+        return parsed;
+      }
+    }
+  } catch (e) { /* ignore */ }
+  return memoryHiddenFactionsMap && typeof memoryHiddenFactionsMap === "object"
+    ? memoryHiddenFactionsMap
+    : {};
+}
+
+function saveHiddenFactionsMap(map) {
+  memoryHiddenFactionsMap = map;
+  try {
+    localStorage.setItem(STORAGE_HIDDEN_FACTIONS_KEY, JSON.stringify(map));
+  } catch (e) { /* ignore */ }
+}
+
+function getHiddenFactionCharKey(data) {
+  return String(data?.character?.name || "default").trim();
+}
+
+function getFactionHideId(f) {
+  return String(f?.key || f?.name || "").trim().toLowerCase();
+}
+
+function getHiddenFactionSet(data) {
+  const map = loadHiddenFactionsMap();
+  const list = map[getHiddenFactionCharKey(data)];
+  return new Set(Array.isArray(list) ? list : []);
+}
+
+function getVisibleFactions(data) {
+  const all = Array.isArray(data?.factions) ? data.factions : [];
+  const hidden = getHiddenFactionSet(data);
+  if (hidden.size === 0) return all;
+  return all.filter(f => !(f.hideable && hidden.has(getFactionHideId(f))));
+}
+
+function getHiddenFactionsCount(data) {
+  const all = Array.isArray(data?.factions) ? data.factions : [];
+  const hidden = getHiddenFactionSet(data);
+  if (hidden.size === 0) return 0;
+  return all.filter(f => f.hideable && hidden.has(getFactionHideId(f))).length;
+}
+
+function hideModFaction(btn) {
+  const id = String(btn?.dataset?.factionId || "").trim().toLowerCase();
+  const displayName = String(btn?.dataset?.factionName || id).trim();
+  if (!id) return;
+
+  const map = loadHiddenFactionsMap();
+  const charKey = getHiddenFactionCharKey(currentData);
+  const arr = Array.isArray(map[charKey]) ? [...map[charKey]] : [];
+  if (!arr.includes(id)) arr.push(id);
+  map[charKey] = arr;
+  saveHiddenFactionsMap(map);
+
+  const wasInFactions = spreads[activeSpreadIdx]?.group === "factions";
+  rebuildBook(true);
+  if (wasInFactions && spreads[activeSpreadIdx]?.group !== "factions") {
+    const lastFactionIdx = spreads.reduce((acc, sp, idx) => (sp.group === "factions" ? idx : acc), sectionIndex.factions ?? 0);
+    jumpSpread(lastFactionIdx);
+  }
+  setStatus(`모드 세력 '${displayName}'을(를) 숨겼습니다.`);
+}
+
+function restoreHiddenFactions() {
+  const count = getHiddenFactionsCount(currentData);
+  const map = loadHiddenFactionsMap();
+  const charKey = getHiddenFactionCharKey(currentData);
+  if (Object.prototype.hasOwnProperty.call(map, charKey)) {
+    delete map[charKey];
+    saveHiddenFactionsMap(map);
+  }
+
+  const wasInFactions = spreads[activeSpreadIdx]?.group === "factions";
+  rebuildBook(true);
+  if (wasInFactions && spreads[activeSpreadIdx]?.group !== "factions") {
+    jumpSpread(sectionIndex.factions ?? 0);
+  }
+  setStatus(`숨긴 모드 세력 ${count}곳을 모두 복구했습니다.`);
 }
 // ==================== [END OF PART 5 / 8] ====================
 // ==================== [START OF PART 6 / 8] ====================
@@ -4072,8 +4216,9 @@ data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`
       const isActive = Boolean(matched) || (collection && collection.current > 0);
       if (matched) usedNames.add(matched.name);
 
-      built.push({
+built.push({
         name: meta.key,
+        hideable: false,
         status: matched ? (matched.rankTitle || `랭크 ${matched.rank}`) : (collection && collection.current > 0 ? "전시 진행 중" : "미가입"),
         badge: isActive ? (meta.key.includes("박물관") ? "gold" : meta.key.includes("망각") ? "plum" : "green") : "muted",
         icon: meta.icon,
@@ -4089,6 +4234,7 @@ data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`
       const firstChar = jf.name.trim().charAt(0) || "세";
       built.push({
         name: jf.name,
+        hideable: true,
         status: jf.rankTitle ? `${jf.rankTitle} (랭크 ${jf.rank})` : `가입 · 랭크 ${jf.rank}`,
         badge: "blue",
         icon: firstChar,
@@ -4099,11 +4245,16 @@ data.journalTitle = data.journalTitle || `${charName}의 스카이림 여행기`
 
     data.factions = built;
   } else {
+    const coreKeys = new Set(CORE_FACTION_META.map(m => String(m.key || "").trim().toLowerCase()));
     // 제미나이 JSON으로 들어온 세력 대사도 넘침 방지 글자수 제한
-    data.factions = data.factions.map(f => ({
-      ...f,
-      comment: clampText(f.comment || "", 78)
-    }));
+    data.factions = data.factions.map(f => {
+      const n = String(f.name || "").trim().toLowerCase();
+      return {
+        ...f,
+        hideable: typeof f.hideable === "boolean" ? f.hideable : !coreKeys.has(n),
+        comment: clampText(f.comment || "", 78)
+      };
+    });
   }
 
   const loc = data.location || {};
@@ -4261,7 +4412,10 @@ function buildFactionCardHtml(f) {
         </div>
       </div>`;
   }
-  const badgeClass = `badge-${f.badge || "muted"}`;
+const badgeClass = `badge-${f.badge || "muted"}`;
+  const hideBtnHtml = f.hideable
+    ? `<button type="button" class="faction-hide-btn" data-faction-id="${esc(getFactionHideId(f))}" data-faction-name="${esc(f.name)}" onclick="hideModFaction(this)" title="이 모드 세력 숨기기">✕</button>`
+    : "";
   return `
     <div class="faction-card ${hasCol ? "has-collection" : ""}">
       <div class="faction-card-head">
@@ -4269,7 +4423,10 @@ function buildFactionCardHtml(f) {
           <span class="faction-emblem">${esc(f.icon || f.name.charAt(0))}</span>
           <span class="faction-name">${esc(f.name)}</span>
         </div>
-        <span class="badge ${badgeClass}">${esc(f.status || "미가입")}</span>
+        <div class="faction-head-right">
+          <span class="badge ${badgeClass}">${esc(f.status || "미가입")}</span>
+          ${hideBtnHtml}
+        </div>
       </div>
       ${colHtml}
       <div class="faction-comment">${esc(clampText(f.comment || "", 78))}</div>
@@ -4546,10 +4703,10 @@ function buildAllSpreads(data) {
   }).join("");
 
   const portraitUrl = getActivePortraitUrl();
-  const portraitInner = portraitUrl
+const portraitInner = portraitUrl
     ? `<img src="${portraitUrl}" alt="초상화" />`
     : `<div class="portrait-placeholder-label">캐릭터 초상화 자리</div>
-       <div class="portrait-placeholder-sub">상단 [초상화 넣기] 후<br/>[HTML 저장]으로 영구 박제</div>`;
+       <div class="portrait-placeholder-sub">저장 시 자동 반영 ·<br/>커스텀 초상화 지원</div>`;
 
   const cs = data.character.combatStats || {};
   const eq = data.character.equipment || {};
@@ -4705,11 +4862,16 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
 
   list.push({ group: "profile", label: "기본 정보", left: p1Left, right: p1Right });
 
-  // ---- [2+] 세력 관계 ----
+// ---- [2+] 세력 관계 ----
   sectionIndex.factions = list.length;
-  const totalFactions = data.factions.length;
-  const balancedSpreads = buildBalancedFactionSpreads(data.factions);
+  const visibleFactions = getVisibleFactions(data);
+  const hiddenFactionCount = getHiddenFactionsCount(data);
+  const totalFactions = visibleFactions.length;
+  const balancedSpreads = buildBalancedFactionSpreads(visibleFactions);
   const factionSpreadCount = balancedSpreads.length;
+  const restoreBtnHtml = hiddenFactionCount > 0
+    ? `<button type="button" class="faction-restore-btn" onclick="restoreHiddenFactions()" title="숨긴 모드 세력을 모두 복구합니다">↺ 숨긴 세력 ${hiddenFactionCount}개 복구</button>`
+    : `<span class="header-note">각 세력 NPC 회자체 평판</span>`;
 
   for (let s = 0; s < factionSpreadCount; s++) {
     const { left: leftItems, right: rightItems } = balancedSpreads[s];
@@ -4733,7 +4895,7 @@ const realDateSuffix = data.realDate ? ` (${esc(data.realDate)})` : "";
       <div class="page page-right">
         <div class="page-header-row">
           <span class="section-pill">세력 관계 계속</span>
-          <span class="header-note">각 세력 NPC 회자체 평판</span>
+          ${restoreBtnHtml}
         </div>
         <div class="faction-list">
           ${rightItems.map(buildFactionCardHtml).join("")}
@@ -5189,7 +5351,7 @@ function renderTabs() {
 
   const defs = [
     { key: "profile",      title: "기본 정보", idx: sectionIndex.profile, count: null },
-    { key: "factions",     title: "세력 관계", idx: sectionIndex.factions, count: `${currentData.factions.length}곳` },
+    { key: "factions",     title: "세력 관계", idx: sectionIndex.factions, count: `${getVisibleFactions(currentData).length}곳` },
     { key: "location",     title: "발견 장소", idx: sectionIndex.location, count: null },
     { key: "adventures",   title: "모험 일지", idx: sectionIndex.adventures, count: null },
     { key: "rumors",       title: "들리는 소문", idx: sectionIndex.rumors, count: rumorBadge },
@@ -5277,8 +5439,8 @@ function buildPosterHtml(data) {
   const skillCap = getEffectiveSkillCap(data);
   const titleBadgeText = data.character.titleBadge || (data.character.topSkills || []).join(" + ");
 
-  // 가입된 세력 우선으로 최대 7개까지 꽉 채움
-  const topFactions = [...(data.factions || [])]
+// 가입된 세력 우선으로 최대 7개까지 꽉 채움
+  const topFactions = [...getVisibleFactions(data)]
     .sort((a, b) => {
       const aJoined = a.status && a.status !== "미가입" ? 0 : 1;
       const bJoined = b.status && b.status !== "미가입" ? 0 : 1;
